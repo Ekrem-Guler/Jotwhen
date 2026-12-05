@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "service:restart": "npm run build && systemctl --user restart zeronote.service"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.126",
