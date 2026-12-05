@@ -4,11 +4,19 @@ import { asc } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
 import { projects } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
+import { handleCorsPreflight, withCors } from "@/lib/cors";
 import { serializeProject } from "@/lib/serializers";
 
+export async function OPTIONS(request: Request) {
+  return handleCorsPreflight(request);
+}
+
 export async function POST(request: Request) {
-  if (!(await isAuthenticated())) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (!(await isAuthenticated(request))) {
+    return withCors(
+      request,
+      NextResponse.json({ error: "Unauthorized." }, { status: 401 })
+    );
   }
 
   const body = (await request.json().catch(() => ({}))) as {
@@ -19,9 +27,12 @@ export async function POST(request: Request) {
 
   const name = (body.name || "").trim().slice(0, 40);
   if (!name) {
-    return NextResponse.json(
-      { error: "Project name cannot be empty." },
-      { status: 400 }
+    return withCors(
+      request,
+      NextResponse.json(
+        { error: "Project name cannot be empty." },
+        { status: 400 }
+      )
     );
   }
 
@@ -35,7 +46,10 @@ export async function POST(request: Request) {
     (p) => p.name.trim().toLowerCase() === name.toLowerCase()
   );
   if (duplicate) {
-    return NextResponse.json({ project: serializeProject(duplicate) });
+    return withCors(
+      request,
+      NextResponse.json({ project: serializeProject(duplicate) })
+    );
   }
 
   const allowedColors = ["emerald", "blue", "violet", "amber", "rose"];
@@ -55,8 +69,11 @@ export async function POST(request: Request) {
   };
 
   await db.insert(projects).values(newProject);
-  return NextResponse.json(
-    { project: serializeProject(newProject as typeof projects.$inferSelect) },
-    { status: 201 }
+  return withCors(
+    request,
+    NextResponse.json(
+      { project: serializeProject(newProject as typeof projects.$inferSelect) },
+      { status: 201 }
+    )
   );
 }

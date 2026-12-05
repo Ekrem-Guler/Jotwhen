@@ -3,9 +3,18 @@ const DEFAULT_SERVER_URL = "http://localhost:3000";
 
 const noteInput = document.getElementById("noteInput");
 const projectSelect = document.getElementById("projectSelect");
+const replyRow = document.getElementById("replyRow");
+const parentSelect = document.getElementById("parentSelect");
+const replyLastBtn = document.getElementById("replyLastBtn");
 const charCount = document.getElementById("charCount");
 const sendBtn = document.getElementById("sendBtn");
 const statusLine = document.getElementById("statusLine");
+
+const newProjectBtn = document.getElementById("newProjectBtn");
+const newProjectPanel = document.getElementById("newProjectPanel");
+const newProjectInput = document.getElementById("newProjectInput");
+const createProjectBtn = document.getElementById("createProjectBtn");
+
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsPanel = document.getElementById("settingsPanel");
 const serverUrlInput = document.getElementById("serverUrlInput");
@@ -15,6 +24,8 @@ const saveSettingsBtn = document.getElementById("saveSettingsBtn");
 let serverUrl = DEFAULT_SERVER_URL;
 let appPassword = "";
 let sending = false;
+let allProjects = [];
+let allNotes = [];
 
 function storageGet(keys) {
   return new Promise((resolve) => {
@@ -64,8 +75,77 @@ function buildHeaders() {
   return headers;
 }
 
+function shortLabel(str, max = 34) {
+  const clean = (str || "").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+function getRecentNotesForProject(projectId) {
+  return allNotes
+    .filter((n) => (n.projectId || "default") === (projectId || "default"))
+    .slice(0, 15);
+}
+
+function syncReplyUi() {
+  const pid = parentSelect.value;
+  const projectNotes = getRecentNotesForProject(projectSelect.value);
+  const latestNote = projectNotes[0] || null;
+
+  if (pid) {
+    parentSelect.classList.add("replying");
+    const target = projectNotes.find((n) => n.id === pid);
+    const label = target ? shortLabel(target.title || target.rawText, 28) : "note";
+    noteInput.placeholder = `Comment on "${label}"... (Enter to save)`;
+  } else {
+    parentSelect.classList.remove("replying");
+    noteInput.placeholder = "Quick note... (Enter to save)";
+  }
+
+  if (latestNote && pid === latestNote.id) {
+    replyLastBtn.classList.add("active");
+    replyLastBtn.textContent = "× Clear";
+  } else {
+    replyLastBtn.classList.remove("active");
+    replyLastBtn.textContent = "↳ Last";
+  }
+}
+
+function populateParentNotes(projectId, preserveParentId = "") {
+  const projectNotes = getRecentNotesForProject(projectId);
+  parentSelect.innerHTML = "";
+
+  const noneOpt = document.createElement("option");
+  noneOpt.value = "";
+  noneOpt.textContent = "New standalone note";
+  parentSelect.appendChild(noneOpt);
+
+  if (projectNotes.length === 0) {
+    replyRow.classList.add("hidden");
+    parentSelect.value = "";
+    syncReplyUi();
+    return;
+  }
+
+  replyRow.classList.remove("hidden");
+  projectNotes.forEach((n, idx) => {
+    const opt = document.createElement("option");
+    opt.value = n.id;
+    const title = shortLabel(n.title || n.rawText);
+    opt.textContent = idx === 0 ? `↳ Last: ${title}` : `↳ ${title}`;
+    parentSelect.appendChild(opt);
+  });
+
+  if (preserveParentId && projectNotes.some((n) => n.id === preserveParentId)) {
+    parentSelect.value = preserveParentId;
+  } else {
+    parentSelect.value = "";
+  }
+  syncReplyUi();
+}
+
 function populateProjects(projects, selectedId) {
   if (!Array.isArray(projects) || projects.length === 0) return;
+  allProjects = projects;
   projectSelect.innerHTML = "";
   for (const p of projects) {
     const opt = document.createElement("option");
@@ -76,9 +156,10 @@ function populateProjects(projects, selectedId) {
   if (selectedId && projects.some((p) => p.id === selectedId)) {
     projectSelect.value = selectedId;
   }
+  populateParentNotes(projectSelect.value, parentSelect.value);
 }
 
-async function refreshProjects(selectedId) {
+async function refreshBootstrap(selectedProjectId) {
   try {
     const res = await fetch(`${serverUrl}/api/bootstrap`, {
       method: "GET",
@@ -86,12 +167,21 @@ async function refreshProjects(selectedId) {
     });
     if (!res.ok) return;
     const data = await res.json();
+    if (Array.isArray(data.notes)) {
+      allNotes = data.notes.slice(0, 60).map((n) => ({
+        id: n.id,
+        projectId: n.projectId || "default",
+        title: n.title || "",
+        rawText: n.rawText || "",
+      }));
+      await storageSet({ cachedNotes: allNotes });
+    }
     if (Array.isArray(data.projects) && data.projects.length > 0) {
-      populateProjects(data.projects, selectedId);
+      populateProjects(data.projects, selectedProjectId);
       await storageSet({ cachedProjects: data.projects });
     }
   } catch {
-    // Keep cached projects silently if offline
+    // Keep cached data silently if offline
   }
 }
 
@@ -101,18 +191,24 @@ async function init() {
     "appPassword",
     "lastProjectId",
     "cachedProjects",
+    "cachedNotes",
   ]);
   serverUrl = normalizeUrl(saved.serverUrl);
   appPassword = saved.appPassword || "";
   serverUrlInput.value = serverUrl;
   passwordInput.value = appPassword;
 
+  if (Array.isArray(saved.cachedNotes)) {
+    allNotes = saved.cachedNotes;
+  }
   if (Array.isArray(saved.cachedProjects)) {
     populateProjects(saved.cachedProjects, saved.lastProjectId);
+  } else {
+    populateParentNotes("default");
   }
 
   noteInput.focus();
-  void refreshProjects(saved.lastProjectId);
+  void refreshBootstrap(saved.lastProjectId);
 }
 
 async function sendNote() {
@@ -125,12 +221,14 @@ async function sendNote() {
 
   try {
     const projectId = projectSelect.value || "default";
+    const parentId = parentSelect.value || undefined;
     const res = await fetch(`${serverUrl}/api/notes`, {
       method: "POST",
       headers: buildHeaders(),
       body: JSON.stringify({
         text,
         projectId,
+        parentId,
         useAi: true,
       }),
     });
@@ -143,15 +241,68 @@ async function sendNote() {
       return;
     }
 
-    await storageSet({ lastProjectId: projectId });
+    if (data.note) {
+      allNotes.unshift({
+        id: data.note.id,
+        projectId: data.note.projectId || projectId,
+        title: data.note.title || text,
+        rawText: data.note.rawText || text,
+      });
+      await storageSet({
+        lastProjectId: projectId,
+        cachedNotes: allNotes.slice(0, 60),
+      });
+    } else {
+      await storageSet({ lastProjectId: projectId });
+    }
+
     noteInput.value = "";
     charCount.textContent = "0/500";
-    showStatus("Saved ✓", "ok");
+    showStatus(parentId ? "Comment saved ✓" : "Saved ✓", "ok");
     setTimeout(() => window.close(), 380);
   } catch {
     showStatus(`Cannot reach ${serverUrl}`, "err");
     sending = false;
     sendBtn.disabled = false;
+  }
+}
+
+async function createProject() {
+  const name = newProjectInput.value.trim();
+  if (!name) return;
+
+  createProjectBtn.disabled = true;
+  clearStatus();
+  try {
+    const res = await fetch(`${serverUrl}/api/projects`, {
+      method: "POST",
+      headers: buildHeaders(),
+      body: JSON.stringify({ name }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.project) {
+      showStatus(data.error || "Could not create project", "err");
+      return;
+    }
+
+    const updated = allProjects.some((p) => p.id === data.project.id)
+      ? allProjects
+      : [...allProjects, data.project];
+    populateProjects(updated, data.project.id);
+    await storageSet({
+      cachedProjects: updated,
+      lastProjectId: data.project.id,
+    });
+
+    newProjectInput.value = "";
+    newProjectPanel.classList.add("hidden");
+    showStatus(`Project "${data.project.name}" created`, "ok");
+    setTimeout(clearStatus, 1400);
+    noteInput.focus();
+  } catch {
+    showStatus(`Cannot reach ${serverUrl}`, "err");
+  } finally {
+    createProjectBtn.disabled = false;
   }
 }
 
@@ -172,6 +323,21 @@ noteInput.addEventListener("keydown", (e) => {
 
 projectSelect.addEventListener("change", () => {
   void storageSet({ lastProjectId: projectSelect.value });
+  populateParentNotes(projectSelect.value);
+  noteInput.focus();
+});
+
+parentSelect.addEventListener("change", () => {
+  syncReplyUi();
+  noteInput.focus();
+});
+
+replyLastBtn.addEventListener("click", () => {
+  const projectNotes = getRecentNotesForProject(projectSelect.value);
+  const latest = projectNotes[0];
+  if (!latest) return;
+  parentSelect.value = parentSelect.value === latest.id ? "" : latest.id;
+  syncReplyUi();
   noteInput.focus();
 });
 
@@ -179,7 +345,32 @@ sendBtn.addEventListener("click", () => {
   void sendNote();
 });
 
+newProjectBtn.addEventListener("click", () => {
+  settingsPanel.classList.add("hidden");
+  newProjectPanel.classList.toggle("hidden");
+  if (!newProjectPanel.classList.contains("hidden")) {
+    newProjectInput.focus();
+  } else {
+    noteInput.focus();
+  }
+});
+
+newProjectInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    void createProject();
+  } else if (e.key === "Escape") {
+    newProjectPanel.classList.add("hidden");
+    noteInput.focus();
+  }
+});
+
+createProjectBtn.addEventListener("click", () => {
+  void createProject();
+});
+
 settingsBtn.addEventListener("click", () => {
+  newProjectPanel.classList.add("hidden");
   settingsPanel.classList.toggle("hidden");
   if (!settingsPanel.classList.contains("hidden")) {
     serverUrlInput.focus();
@@ -195,7 +386,7 @@ saveSettingsBtn.addEventListener("click", async () => {
   settingsPanel.classList.add("hidden");
   showStatus("Settings saved", "ok");
   setTimeout(clearStatus, 1500);
-  void refreshProjects(projectSelect.value);
+  void refreshBootstrap(projectSelect.value);
   noteInput.focus();
 });
 

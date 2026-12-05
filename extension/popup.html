@@ -16,6 +16,20 @@
         autofocus
       ></textarea>
 
+      <div id="replyRow" class="reply-row hidden">
+        <select id="parentSelect" title="Add as comment to a note">
+          <option value="">New standalone note</option>
+        </select>
+        <button
+          id="replyLastBtn"
+          type="button"
+          class="reply-last-btn"
+          title="Comment on your most recent note"
+        >
+          ↳ Last
+        </button>
+      </div>
+
       <div id="statusLine" class="status hidden"></div>
 
       <div class="bar">
@@ -23,6 +37,18 @@
           <select id="projectSelect" title="Project">
             <option value="default">General</option>
           </select>
+          <button
+            id="newProjectBtn"
+            type="button"
+            class="icon-btn"
+            title="New Project"
+            aria-label="New Project"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14"></path>
+              <path d="M5 12h14"></path>
+            </svg>
+          </button>
           <span id="charCount" class="count">0/500</span>
         </div>
 
@@ -54,6 +80,20 @@
           </button>
         </div>
       </div>
+
+      <section id="newProjectPanel" class="inline-panel hidden">
+        <div class="inline-row">
+          <input
+            id="newProjectInput"
+            type="text"
+            maxlength="40"
+            placeholder="New project name..."
+          />
+          <button id="createProjectBtn" type="button" class="save-settings-btn">
+            Add
+          </button>
+        </div>
+      </section>
 
       <section id="settingsPanel" class="settings hidden">
         <label class="field">

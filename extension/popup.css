@@ -5,7 +5,7 @@
 }
 
 body {
-  width: 340px;
+  width: 356px;
   background: #ffffff;
   color: #18181b;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -29,11 +29,55 @@ textarea {
   font-family: inherit;
   font-size: 14px;
   line-height: 1.5;
-  min-height: 68px;
+  min-height: 66px;
 }
 
 textarea::placeholder {
   color: #a1a1aa;
+}
+
+.reply-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reply-row select {
+  flex: 1;
+  max-width: none;
+  background: #f8fafc;
+  color: #3f3f46;
+}
+
+.reply-row select.replying {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.reply-last-btn {
+  flex-shrink: 0;
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #52525b;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.reply-last-btn:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.reply-last-btn.active {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
 }
 
 .status {
@@ -65,11 +109,11 @@ textarea::placeholder {
 .right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 select {
-  max-width: 150px;
+  max-width: 145px;
   border: 1px solid #e4e4e7;
   border-radius: 999px;
   background: #fafafa;
@@ -92,8 +136,8 @@ select:focus {
 }
 
 .icon-btn {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -132,6 +176,31 @@ select:focus {
   background: #e4e4e7;
   color: #a1a1aa;
   cursor: default;
+}
+
+.inline-panel {
+  border-top: 1px solid #f4f4f5;
+  padding-top: 8px;
+}
+
+.inline-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.inline-row input {
+  flex: 1;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  padding: 6px 9px;
+  font-size: 12px;
+  color: #18181b;
+  outline: none;
+}
+
+.inline-row input:focus {
+  border-color: #2563eb;
 }
 
 .settings {
