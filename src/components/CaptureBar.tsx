@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mic, ArrowUp, Square, X, Loader2, Sparkles, FileText } from "lucide-react";
+import { Mic, ArrowUp, Square, X, Loader2, Sparkles, FileText, Bell } from "lucide-react";
 import type { ClientNote, ClientSpace } from "@/lib/serializers";
 
 const MAX_CHARS = 500;
@@ -48,6 +48,9 @@ export function CaptureBar({
 }: CaptureBarProps) {
   const [text, setText] = useState("");
   const [useAi, setUseAi] = useState(true);
+  const [remindPreset, setRemindPreset] = useState<
+    "" | "15" | "60" | "180" | "tomorrow"
+  >("");
   const [selectedRawSpaceId, setSelectedRawSpaceId] = useState<string | null>(
     null
   );
@@ -106,8 +109,21 @@ export function CaptureBar({
     if (!trimmed || submittingText) return;
 
     const previousText = text;
+    const chosenPreset = remindPreset;
     setText("");
+    setRemindPreset("");
     setSubmittingText(true);
+
+    let remindAt: number | undefined;
+    let remindInMinutes: number | undefined;
+    if (chosenPreset === "tomorrow") {
+      const t = new Date();
+      t.setDate(t.getDate() + 1);
+      t.setHours(9, 0, 0, 0);
+      remindAt = t.getTime();
+    } else if (chosenPreset) {
+      remindInMinutes = Number(chosenPreset);
+    }
 
     try {
       const res = await fetch("/api/notes", {
@@ -119,6 +135,8 @@ export function CaptureBar({
           parentId: parentNoteId || undefined,
           useAi,
           preferredSpaceId: useAi ? undefined : effectiveRawSpaceId,
+          remindAt,
+          remindInMinutes,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -359,6 +377,32 @@ export function CaptureBar({
                   ))}
                 </select>
               )}
+
+              <div className="inline-flex items-center gap-1 rounded-full border border-zinc-200/80 bg-white/80 px-2 py-0.5">
+                <Bell
+                  className={`h-3 w-3 ${
+                    remindPreset ? "text-amber-600" : "text-zinc-400"
+                  }`}
+                />
+                <select
+                  value={remindPreset}
+                  onChange={(e) =>
+                    setRemindPreset(
+                      e.target.value as "" | "15" | "60" | "180" | "tomorrow"
+                    )
+                  }
+                  title="Remind me"
+                  className={`bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer ${
+                    remindPreset ? "text-amber-700" : "text-zinc-500"
+                  }`}
+                >
+                  <option value="">No reminder</option>
+                  <option value="15">In 15m</option>
+                  <option value="60">In 1h</option>
+                  <option value="180">In 3h</option>
+                  <option value="tomorrow">Tomorrow 09:00</option>
+                </select>
+              </div>
 
               <span className="font-mono text-zinc-400">
                 {text.length}/{MAX_CHARS}

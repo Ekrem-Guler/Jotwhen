@@ -44,6 +44,8 @@ export interface ClientNote {
   providerUsed: string;
   usedByok: boolean;
   costUsd: number;
+  remindAt: number | null;
+  remindedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -119,6 +121,8 @@ export function serializeNote(row: NoteRow): ClientNote {
     providerUsed: row.providerUsed,
     usedByok: row.usedByok,
     costUsd: row.costUsd,
+    remindAt: row.remindAt ?? null,
+    remindedAt: row.remindedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

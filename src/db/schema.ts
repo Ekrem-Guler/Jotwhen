@@ -69,6 +69,8 @@ export const notes = sqliteTable("notes", {
   inputTokens: integer("input_tokens").notNull().default(0),
   outputTokens: integer("output_tokens").notNull().default(0),
   costUsd: real("cost_usd").notNull().default(0),
+  remindAt: integer("remind_at"),
+  remindedAt: integer("reminded_at"),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });

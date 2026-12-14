@@ -41,6 +41,8 @@ export async function POST(request: Request) {
     parentId?: string | null;
     preferredSpaceId?: string;
     useAi?: boolean;
+    remindAt?: number | null;
+    remindInMinutes?: number | null;
   };
 
   const trimmed = (body.text || "").trim();
@@ -68,6 +70,14 @@ export async function POST(request: Request) {
   const projectId = body.projectId?.trim() || "default";
   const parentId = body.parentId?.trim() || null;
   const useAi = body.useAi !== false;
+  const remindAt =
+    typeof body.remindAt === "number" && Number.isFinite(body.remindAt)
+      ? Math.round(body.remindAt)
+      : typeof body.remindInMinutes === "number" &&
+          Number.isFinite(body.remindInMinutes) &&
+          body.remindInMinutes > 0
+        ? now + Math.round(body.remindInMinutes * 60_000)
+        : null;
 
   const initialRow: typeof notes.$inferInsert = {
     id,
@@ -88,6 +98,8 @@ export async function POST(request: Request) {
     inputTokens: 0,
     outputTokens: 0,
     costUsd: 0,
+    remindAt,
+    remindedAt: null,
     createdAt: now,
     updatedAt: now,
   };

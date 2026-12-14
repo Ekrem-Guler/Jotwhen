@@ -125,6 +125,8 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
           input_tokens INTEGER NOT NULL DEFAULT 0,
           output_tokens INTEGER NOT NULL DEFAULT 0,
           cost_usd REAL NOT NULL DEFAULT 0,
+          remind_at INTEGER,
+          reminded_at INTEGER,
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL
         );
@@ -184,6 +186,16 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
         await client.execute(
           `ALTER TABLE app_settings ADD COLUMN ai_language TEXT NOT NULL DEFAULT 'auto'`
         );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(`ALTER TABLE notes ADD COLUMN remind_at INTEGER`);
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(`ALTER TABLE notes ADD COLUMN reminded_at INTEGER`);
       } catch {
         // Column already exists
       }

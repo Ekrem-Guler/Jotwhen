@@ -33,6 +33,7 @@ import {
   CornerDownRight,
   ChevronRight,
   ArrowUpRight,
+  Bell,
 } from "lucide-react";
 import type {
   ClientNote,
@@ -57,6 +58,29 @@ const PROJECT_DOT_COLORS: Record<string, string> = {
   amber: "bg-amber-500",
   rose: "bg-rose-500",
 };
+
+function formatReminderLabel(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  const timeStr = d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return sameDay
+    ? timeStr
+    : `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${timeStr}`;
+}
+
+function getTomorrowMorningTs(): number {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
+}
 
 function renderHighlightedText(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
@@ -580,6 +604,56 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 </div>
               </>
             )}
+
+            <div className="border-t border-zinc-100 pt-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+              Remind Me
+            </div>
+            <div className="mb-1.5 flex flex-wrap gap-1 px-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenuNoteId(null);
+                  void handlePatchNote(note.id, { remindInMinutes: 15 });
+                }}
+                className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+              >
+                +15m
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenuNoteId(null);
+                  void handlePatchNote(note.id, { remindInMinutes: 60 });
+                }}
+                className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+              >
+                +1h
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenuNoteId(null);
+                  void handlePatchNote(note.id, {
+                    remindAt: getTomorrowMorningTs(),
+                  });
+                }}
+                className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+              >
+                Tomorrow
+              </button>
+              {note.remindAt && !note.remindedAt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenuNoteId(null);
+                    void handlePatchNote(note.id, { remindAt: null });
+                  }}
+                  className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-200"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
 
             <div className="border-t border-zinc-100 pt-1 space-y-0.5">
               {note.parentId && (
@@ -1516,11 +1590,56 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
 
                     <div className="border-t border-zinc-100 pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
                       <span>Raw input: &ldquo;{focusedNote.rawText}&rdquo;</span>
-                      {focusedNote.providerUsed === "raw-only" && (
-                        <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] text-zinc-500">
-                          Raw Only
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {focusedNote.remindAt && !focusedNote.remindedAt ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handlePatchNote(focusedNote.id, {
+                                remindAt: null,
+                              })
+                            }
+                            title="Click to clear reminder"
+                            className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                          >
+                            <Bell className="h-3 w-3" />
+                            <span>
+                              {formatReminderLabel(focusedNote.remindAt)} ×
+                            </span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handlePatchNote(focusedNote.id, {
+                                  remindInMinutes: 15,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 hover:bg-amber-50 hover:text-amber-800"
+                            >
+                              <Bell className="h-3 w-3" />
+                              <span>+15m</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handlePatchNote(focusedNote.id, {
+                                  remindInMinutes: 60,
+                                })
+                              }
+                              className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 hover:bg-amber-50 hover:text-amber-800"
+                            >
+                              +1h
+                            </button>
+                          </>
+                        )}
+                        {focusedNote.providerUsed === "raw-only" && (
+                          <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] text-zinc-500">
+                            Raw Only
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1786,6 +1905,13 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                         <span className="shrink-0 inline-flex items-center gap-1 text-[11px] text-amber-700">
                                           <Calendar className="h-3 w-3" />
                                           {note.metadata.dueDate}
+                                        </span>
+                                      )}
+
+                                      {note.remindAt && !note.remindedAt && (
+                                        <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                                          <Bell className="h-2.5 w-2.5" />
+                                          {formatReminderLabel(note.remindAt)}
                                         </span>
                                       )}
 

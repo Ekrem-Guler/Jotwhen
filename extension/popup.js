@@ -6,6 +6,7 @@ const projectSelect = document.getElementById("projectSelect");
 const replyRow = document.getElementById("replyRow");
 const parentSelect = document.getElementById("parentSelect");
 const replyLastBtn = document.getElementById("replyLastBtn");
+const remindSelect = document.getElementById("remindSelect");
 const charCount = document.getElementById("charCount");
 const sendBtn = document.getElementById("sendBtn");
 const statusLine = document.getElementById("statusLine");
@@ -222,6 +223,18 @@ async function sendNote() {
   try {
     const projectId = projectSelect.value || "default";
     const parentId = parentSelect.value || undefined;
+    const remindPreset = remindSelect.value;
+    let remindAt;
+    let remindInMinutes;
+    if (remindPreset === "tomorrow") {
+      const t = new Date();
+      t.setDate(t.getDate() + 1);
+      t.setHours(9, 0, 0, 0);
+      remindAt = t.getTime();
+    } else if (remindPreset) {
+      remindInMinutes = Number(remindPreset);
+    }
+
     const res = await fetch(`${serverUrl}/api/notes`, {
       method: "POST",
       headers: buildHeaders(),
@@ -230,6 +243,8 @@ async function sendNote() {
         projectId,
         parentId,
         useAi: true,
+        remindAt,
+        remindInMinutes,
       }),
     });
 

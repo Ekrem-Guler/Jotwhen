@@ -31,6 +31,8 @@ export async function PATCH(
     togglePromotedToSpace?: boolean;
     toggleSubtaskId?: string;
     dismissSuggestion?: boolean;
+    remindAt?: number | null;
+    remindInMinutes?: number | null;
     action?: "reprocess";
   };
 
@@ -85,6 +87,23 @@ export async function PATCH(
     );
   }
 
+  let nextRemindAt = row.remindAt;
+  let nextRemindedAt = row.remindedAt;
+  if ("remindAt" in body) {
+    nextRemindAt =
+      typeof body.remindAt === "number" && Number.isFinite(body.remindAt)
+        ? Math.round(body.remindAt)
+        : null;
+    nextRemindedAt = null;
+  } else if (
+    typeof body.remindInMinutes === "number" &&
+    Number.isFinite(body.remindInMinutes) &&
+    body.remindInMinutes > 0
+  ) {
+    nextRemindAt = Date.now() + Math.round(body.remindInMinutes * 60_000);
+    nextRemindedAt = null;
+  }
+
   await db
     .update(notes)
     .set({
@@ -96,6 +115,8 @@ export async function PATCH(
           ? null
           : row.suggestedSpace,
       metadataJson: JSON.stringify(meta),
+      remindAt: nextRemindAt,
+      remindedAt: nextRemindedAt,
       updatedAt: Date.now(),
     })
     .where(eq(notes.id, id));
