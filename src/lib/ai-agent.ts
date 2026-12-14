@@ -109,6 +109,12 @@ const StructuredNoteSchema = z.object({
     .describe(
       "If a time reference exists ('tomorrow', 'Friday', etc.), estimated date in YYYY-MM-DD format; otherwise null."
     ),
+  remindInMinutes: z
+    .number()
+    .nullable()
+    .describe(
+      "If the user explicitly asks to be reminded after a relative duration (e.g. '3 saat sonra hatırlat' -> 180, 'in 15 minutes' -> 15), set the number of minutes; otherwise null."
+    ),
   priority: z
     .enum(["low", "medium", "high"])
     .nullable()
@@ -809,6 +815,16 @@ CLASSIFICATION RULES:
       extraCostUsd +
       estimateCostUsd(creds.provider, inTokens, outTokens, research.usedSearch);
 
+    const existingRemindAt = noteRows[0]?.remindAt ?? null;
+    const aiRemindAt =
+      !existingRemindAt &&
+      typeof parsed.remindInMinutes === "number" &&
+      Number.isFinite(parsed.remindInMinutes) &&
+      parsed.remindInMinutes > 0 &&
+      parsed.remindInMinutes <= 60 * 24 * 30
+        ? Date.now() + Math.round(parsed.remindInMinutes * 60_000)
+        : existingRemindAt;
+
     await db
       .update(notes)
       .set({
@@ -823,6 +839,7 @@ CLASSIFICATION RULES:
         inputTokens: inTokens,
         outputTokens: outTokens,
         costUsd: Number(totalCost.toFixed(6)),
+        remindAt: aiRemindAt,
         updatedAt: Date.now(),
       })
       .where(eq(notes.id, noteId));

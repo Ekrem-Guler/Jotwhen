@@ -50,11 +50,12 @@
             </svg>
           </button>
           <select id="remindSelect" title="Remind me">
-            <option value="">No reminder</option>
+            <option value="">Auto / None</option>
             <option value="15">15m</option>
             <option value="60">1h</option>
             <option value="180">3h</option>
             <option value="tomorrow">Tomorrow</option>
+            <option value="custom">Custom...</option>
           </select>
           <span id="charCount" class="count">0/500</span>
         </div>
@@ -87,6 +88,12 @@
           </button>
         </div>
       </div>
+
+      <section id="customRemindPanel" class="inline-panel hidden">
+        <div class="inline-row">
+          <input id="customRemindInput" type="datetime-local" />
+        </div>
+      </section>
 
       <section id="newProjectPanel" class="inline-panel hidden">
         <div class="inline-row">

@@ -49,8 +49,9 @@ export function CaptureBar({
   const [text, setText] = useState("");
   const [useAi, setUseAi] = useState(true);
   const [remindPreset, setRemindPreset] = useState<
-    "" | "15" | "60" | "180" | "tomorrow"
+    "" | "15" | "60" | "180" | "tomorrow" | "custom"
   >("");
+  const [customRemindValue, setCustomRemindValue] = useState("");
   const [selectedRawSpaceId, setSelectedRawSpaceId] = useState<string | null>(
     null
   );
@@ -110,13 +111,18 @@ export function CaptureBar({
 
     const previousText = text;
     const chosenPreset = remindPreset;
-    setText("");
-    setRemindPreset("");
-    setSubmittingText(true);
+    const chosenCustom = customRemindValue;
 
     let remindAt: number | undefined;
     let remindInMinutes: number | undefined;
-    if (chosenPreset === "tomorrow") {
+    if (chosenPreset === "custom") {
+      const parsed = chosenCustom ? Date.parse(chosenCustom) : NaN;
+      if (!Number.isFinite(parsed) || parsed <= Date.now()) {
+        onError("Please pick a future date/time for your custom reminder.");
+        return;
+      }
+      remindAt = parsed;
+    } else if (chosenPreset === "tomorrow") {
       const t = new Date();
       t.setDate(t.getDate() + 1);
       t.setHours(9, 0, 0, 0);
@@ -124,6 +130,11 @@ export function CaptureBar({
     } else if (chosenPreset) {
       remindInMinutes = Number(chosenPreset);
     }
+
+    setText("");
+    setRemindPreset("");
+    setCustomRemindValue("");
+    setSubmittingText(true);
 
     try {
       const res = await fetch("/api/notes", {
@@ -388,7 +399,13 @@ export function CaptureBar({
                   value={remindPreset}
                   onChange={(e) =>
                     setRemindPreset(
-                      e.target.value as "" | "15" | "60" | "180" | "tomorrow"
+                      e.target.value as
+                        | ""
+                        | "15"
+                        | "60"
+                        | "180"
+                        | "tomorrow"
+                        | "custom"
                     )
                   }
                   title="Remind me"
@@ -396,13 +413,23 @@ export function CaptureBar({
                     remindPreset ? "text-amber-700" : "text-zinc-500"
                   }`}
                 >
-                  <option value="">No reminder</option>
+                  <option value="">Auto / None</option>
                   <option value="15">In 15m</option>
                   <option value="60">In 1h</option>
                   <option value="180">In 3h</option>
                   <option value="tomorrow">Tomorrow 09:00</option>
+                  <option value="custom">Custom...</option>
                 </select>
               </div>
+
+              {remindPreset === "custom" && (
+                <input
+                  type="datetime-local"
+                  value={customRemindValue}
+                  onChange={(e) => setCustomRemindValue(e.target.value)}
+                  className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] text-amber-900 focus:border-amber-500 focus:outline-none"
+                />
+              )}
 
               <span className="font-mono text-zinc-400">
                 {text.length}/{MAX_CHARS}

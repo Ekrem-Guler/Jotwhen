@@ -7,6 +7,8 @@ const replyRow = document.getElementById("replyRow");
 const parentSelect = document.getElementById("parentSelect");
 const replyLastBtn = document.getElementById("replyLastBtn");
 const remindSelect = document.getElementById("remindSelect");
+const customRemindPanel = document.getElementById("customRemindPanel");
+const customRemindInput = document.getElementById("customRemindInput");
 const charCount = document.getElementById("charCount");
 const sendBtn = document.getElementById("sendBtn");
 const statusLine = document.getElementById("statusLine");
@@ -226,7 +228,18 @@ async function sendNote() {
     const remindPreset = remindSelect.value;
     let remindAt;
     let remindInMinutes;
-    if (remindPreset === "tomorrow") {
+    if (remindPreset === "custom") {
+      const parsed = customRemindInput.value
+        ? Date.parse(customRemindInput.value)
+        : NaN;
+      if (!Number.isFinite(parsed) || parsed <= Date.now()) {
+        showStatus("Pick a future custom reminder time", "err");
+        sending = false;
+        sendBtn.disabled = false;
+        return;
+      }
+      remindAt = parsed;
+    } else if (remindPreset === "tomorrow") {
       const t = new Date();
       t.setDate(t.getDate() + 1);
       t.setHours(9, 0, 0, 0);
@@ -354,6 +367,16 @@ replyLastBtn.addEventListener("click", () => {
   parentSelect.value = parentSelect.value === latest.id ? "" : latest.id;
   syncReplyUi();
   noteInput.focus();
+});
+
+remindSelect.addEventListener("change", () => {
+  if (remindSelect.value === "custom") {
+    customRemindPanel.classList.remove("hidden");
+    customRemindInput.focus();
+  } else {
+    customRemindPanel.classList.add("hidden");
+    noteInput.focus();
+  }
 });
 
 sendBtn.addEventListener("click", () => {

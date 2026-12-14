@@ -6,6 +6,7 @@ import { isAuthenticated } from "@/lib/auth";
 import { handleCorsPreflight, withCors } from "@/lib/cors";
 import { processAndEnrichNote } from "@/lib/ai-agent";
 import { checkRateLimit, SECURITY_LIMITS } from "@/lib/rate-limit";
+import { parseNaturalReminderMs } from "@/lib/reminder-parser";
 import { serializeNote } from "@/lib/serializers";
 
 export async function OPTIONS(request: Request) {
@@ -77,7 +78,7 @@ export async function POST(request: Request) {
           Number.isFinite(body.remindInMinutes) &&
           body.remindInMinutes > 0
         ? now + Math.round(body.remindInMinutes * 60_000)
-        : null;
+        : parseNaturalReminderMs(trimmed, now);
 
   const initialRow: typeof notes.$inferInsert = {
     id,
