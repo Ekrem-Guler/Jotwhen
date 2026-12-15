@@ -223,34 +223,53 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
     process.env.HUGGINGFACE_API_KEY?.trim() ||
     "";
 
-  // 1. Prefer BYOK if enabled & available (Unlimited for user, $0 cost risk for platform)
+  // 1. Prefer BYOK for the selected provider first (never silently hijack with a different depleted provider if chosen provider has a server key)
+  const chosenByokKey =
+    preferredProvider === "gemini"
+      ? byokGemini
+      : preferredProvider === "openai"
+        ? byokOpenai
+        : byokHf;
+  const chosenSystemKey =
+    preferredProvider === "gemini"
+      ? sysGemini
+      : preferredProvider === "openai"
+        ? sysOpenai
+        : sysHf;
+
   if (settings?.preferByok !== false) {
-    const byokCandidates: Array<{ provider: AIProviderName; key: string }> = [
-      {
+    if (chosenByokKey) {
+      return {
         provider: preferredProvider,
-        key:
-          preferredProvider === "gemini"
-            ? byokGemini
-            : preferredProvider === "openai"
-              ? byokOpenai
-              : byokHf,
-      },
-      { provider: "gemini", key: byokGemini },
-      { provider: "huggingface", key: byokHf },
-      { provider: "openai", key: byokOpenai },
-    ];
-    for (const c of byokCandidates) {
-      if (c.key) {
-        return {
-          provider: c.provider,
-          apiKey: c.key,
-          hfModel,
-          aiLanguage,
-          usedByok: true,
-          budgetExceeded: false,
-          freeQuotaExceeded: false,
-          userContext,
-        };
+        apiKey: chosenByokKey,
+        hfModel,
+        aiLanguage,
+        usedByok: true,
+        budgetExceeded: false,
+        freeQuotaExceeded: false,
+        userContext,
+      };
+    }
+    // Only fall back to another BYOK provider if the chosen provider has no server key either
+    if (!chosenSystemKey) {
+      const otherByok: Array<{ provider: AIProviderName; key: string }> = [
+        { provider: "huggingface", key: byokHf },
+        { provider: "gemini", key: byokGemini },
+        { provider: "openai", key: byokOpenai },
+      ];
+      for (const c of otherByok) {
+        if (c.key) {
+          return {
+            provider: c.provider,
+            apiKey: c.key,
+            hfModel,
+            aiLanguage,
+            usedByok: true,
+            budgetExceeded: false,
+            freeQuotaExceeded: false,
+            userContext,
+          };
+        }
       }
     }
   }

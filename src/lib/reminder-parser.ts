@@ -12,9 +12,9 @@ export function parseNaturalReminderMs(
 ): number | null {
   const lower = text.toLowerCase();
 
-  // 1. Relative Turkish: "3 saat sonra", "15 dk sonra", "20 dakika sonra", "2 gün sonra"
+  // 1. Relative Turkish: "3 saat sonra", "15 dk sonra", "5 dakikaya", "2 saate", "20 dk'ya"
   const trRel = lower.match(
-    /(\d+)\s*(saniye|sn|dakika|dk|saat|gün|gun)\s*sonra/i
+    /(\d+)\s*(saniye|sn|dakika|dk|saat|gün|gun)(?:\s*sonra|['’]?(?:ya|ye|a|e)\b)/i
   );
   if (trRel) {
     const amount = Number(trRel[1]);
@@ -42,10 +42,14 @@ export function parseNaturalReminderMs(
     }
   }
 
-  // 3. Explicit clock time with optional tomorrow/today ("yarın 14:30", "tomorrow at 09:00", "saat 18:30 hatırlat")
+  // 3. Explicit clock time with optional tomorrow/today ("yarın 14:30", "23 33'de", "23.33'te", "saat 18:30 hatırlat")
   const hasReminderCue =
     /(hatırlat|hatirlat|bildirim|alarm|remind|notify|alert)/i.test(lower);
-  const timeMatch = lower.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+  const timeMatch =
+    lower.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/) ||
+    (hasReminderCue
+      ? lower.match(/\b([01]?\d|2[0-3])\s+([0-5]\d)(?:['’]?(?:da|de|ta|te))?\b/)
+      : null);
   const isTomorrow = /\b(yarın|yarin|tomorrow)\b/i.test(lower);
 
   if (timeMatch && (hasReminderCue || isTomorrow || /\b(bugün|bugun|today|saat|at)\b/i.test(lower))) {
