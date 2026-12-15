@@ -78,6 +78,9 @@ export interface ClientSettings {
   hasHfByok: boolean;
   maskedHfKey: string;
   hfModel: string;
+  hasGroqByok: boolean;
+  maskedGroqKey: string;
+  groqModel: string;
   hasSystemKey: boolean;
   monthlySystemBudgetUsd: number;
   passwordProtectionEnabled: boolean;

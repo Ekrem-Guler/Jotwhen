@@ -158,7 +158,9 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
           encrypted_gemini_key TEXT NOT NULL DEFAULT '',
           encrypted_openai_key TEXT NOT NULL DEFAULT '',
           encrypted_hf_key TEXT NOT NULL DEFAULT '',
-          hf_model TEXT NOT NULL DEFAULT 'Qwen/Qwen2.5-7B-Instruct',
+          hf_model TEXT NOT NULL DEFAULT 'meta-llama/Llama-3.1-8B-Instruct',
+          encrypted_groq_key TEXT NOT NULL DEFAULT '',
+          groq_model TEXT NOT NULL DEFAULT 'llama-3.3-70b-versatile',
           monthly_system_budget_usd REAL NOT NULL DEFAULT 2.0,
           updated_at INTEGER NOT NULL
         );
@@ -223,6 +225,20 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
       }
       try {
         await client.execute(`ALTER TABLE notes ADD COLUMN sprint_id TEXT`);
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(
+          `ALTER TABLE app_settings ADD COLUMN encrypted_groq_key TEXT NOT NULL DEFAULT ''`
+        );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(
+          `ALTER TABLE app_settings ADD COLUMN groq_model TEXT NOT NULL DEFAULT 'llama-3.3-70b-versatile'`
+        );
       } catch {
         // Column already exists
       }

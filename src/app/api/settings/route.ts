@@ -23,6 +23,9 @@ export async function PUT(request: Request) {
     hfApiKey?: string;
     clearHfKey?: boolean;
     hfModel?: string;
+    groqApiKey?: string;
+    clearGroqKey?: boolean;
+    groqModel?: string;
     monthlySystemBudgetUsd?: number;
   };
 
@@ -57,11 +60,24 @@ export async function PUT(request: Request) {
   const nextHfModel =
     typeof body.hfModel === "string" && body.hfModel.trim().length > 0
       ? body.hfModel.trim().slice(0, 100)
-      : (current?.hfModel || "Qwen/Qwen2.5-7B-Instruct");
+      : (current?.hfModel || "meta-llama/Llama-3.1-8B-Instruct");
+
+  let nextEncryptedGroq = current?.encryptedGroqKey || "";
+  if (body.clearGroqKey) {
+    nextEncryptedGroq = "";
+  } else if (body.groqApiKey && body.groqApiKey.trim().length > 0) {
+    nextEncryptedGroq = encryptSecret(body.groqApiKey.trim());
+  }
+
+  const nextGroqModel =
+    typeof body.groqModel === "string" && body.groqModel.trim().length > 0
+      ? body.groqModel.trim().slice(0, 100)
+      : (current?.groqModel || "llama-3.3-70b-versatile");
 
   const nextProvider: AIProviderName =
     body.activeProvider === "openai" ||
     body.activeProvider === "gemini" ||
+    body.activeProvider === "groq" ||
     body.activeProvider === "huggingface"
       ? body.activeProvider
       : (current?.activeProvider ?? "gemini");
@@ -101,6 +117,8 @@ export async function PUT(request: Request) {
       encryptedOpenaiKey: nextEncryptedOpenai,
       encryptedHfKey: nextEncryptedHf,
       hfModel: nextHfModel,
+      encryptedGroqKey: nextEncryptedGroq,
+      groqModel: nextGroqModel,
       monthlySystemBudgetUsd: nextBudget,
       updatedAt: Date.now(),
     })
@@ -109,8 +127,10 @@ export async function PUT(request: Request) {
   const rawGemini = decryptSecret(nextEncryptedGemini);
   const rawOpenai = decryptSecret(nextEncryptedOpenai);
   const rawHf = decryptSecret(nextEncryptedHf);
+  const rawGroq = decryptSecret(nextEncryptedGroq);
   const hasSystemKey = Boolean(
     process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+      process.env.GROQ_API_KEY?.trim() ||
       process.env.OPENAI_API_KEY?.trim() ||
       process.env.HF_TOKEN?.trim() ||
       process.env.HUGGINGFACE_API_KEY?.trim()
@@ -128,6 +148,9 @@ export async function PUT(request: Request) {
     hasHfByok: Boolean(rawHf),
     maskedHfKey: maskApiKey(rawHf),
     hfModel: nextHfModel,
+    hasGroqByok: Boolean(rawGroq),
+    maskedGroqKey: maskApiKey(rawGroq),
+    groqModel: nextGroqModel,
     hasSystemKey,
     monthlySystemBudgetUsd: nextBudget,
     passwordProtectionEnabled: isPasswordProtectionEnabled(),

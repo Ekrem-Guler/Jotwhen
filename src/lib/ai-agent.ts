@@ -30,8 +30,11 @@ const GEMINI_FALLBACK_MODELS = Array.from(
 );
 const OPENAI_MODEL = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
 const DEFAULT_HF_MODEL =
-  process.env.HF_MODEL?.trim() || "Qwen/Qwen2.5-7B-Instruct";
+  process.env.HF_MODEL?.trim() || "meta-llama/Llama-3.1-8B-Instruct";
 const HF_ROUTER_BASE_URL = "https://router.huggingface.co/v1";
+const DEFAULT_GROQ_MODEL =
+  process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 export const FREE_MONTHLY_AI_LIMIT = Math.max(
   1,
   Number(process.env.FREE_MONTHLY_AI_LIMIT || "15") || 15
@@ -166,6 +169,7 @@ interface ResolvedCredentials {
   provider: AIProviderName;
   apiKey: string;
   hfModel: string;
+  groqModel: string;
   aiLanguage: AILanguageMode;
   usedByok: boolean;
   budgetExceeded: boolean;
@@ -213,29 +217,40 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
   const aiLanguage: AILanguageMode = settings?.aiLanguage || "auto";
   const userContext = settings?.userContext?.trim() || "";
   const hfModel = settings?.hfModel?.trim() || DEFAULT_HF_MODEL;
+  const groqModel = settings?.groqModel?.trim() || DEFAULT_GROQ_MODEL;
   const byokGemini = decryptSecret(settings?.encryptedGeminiKey);
   const byokOpenai = decryptSecret(settings?.encryptedOpenaiKey);
   const byokHf = decryptSecret(settings?.encryptedHfKey);
+  const byokGroq = decryptSecret(settings?.encryptedGroqKey);
   const sysGemini = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() || "";
   const sysOpenai = process.env.OPENAI_API_KEY?.trim() || "";
+  const sysGroq = process.env.GROQ_API_KEY?.trim() || "";
   const sysHf =
     process.env.HF_TOKEN?.trim() ||
     process.env.HUGGINGFACE_API_KEY?.trim() ||
     "";
 
-  // 1. Prefer BYOK for the selected provider first (never silently hijack with a different depleted provider if chosen provider has a server key)
-  const chosenByokKey =
-    preferredProvider === "gemini"
-      ? byokGemini
-      : preferredProvider === "openai"
-        ? byokOpenai
-        : byokHf;
-  const chosenSystemKey =
-    preferredProvider === "gemini"
-      ? sysGemini
-      : preferredProvider === "openai"
-        ? sysOpenai
-        : sysHf;
+  const getKeyByProvider = (
+    p: AIProviderName,
+    map: Record<AIProviderName, string>
+  ) => map[p] || "";
+
+  const byokMap: Record<AIProviderName, string> = {
+    gemini: byokGemini,
+    groq: byokGroq,
+    huggingface: byokHf,
+    openai: byokOpenai,
+  };
+  const sysMap: Record<AIProviderName, string> = {
+    gemini: sysGemini,
+    groq: sysGroq,
+    huggingface: sysHf,
+    openai: sysOpenai,
+  };
+
+  // 1. Prefer BYOK for the selected provider first
+  const chosenByokKey = getKeyByProvider(preferredProvider, byokMap);
+  const chosenSystemKey = getKeyByProvider(preferredProvider, sysMap);
 
   if (settings?.preferByok !== false) {
     if (chosenByokKey) {
@@ -243,6 +258,7 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
         provider: preferredProvider,
         apiKey: chosenByokKey,
         hfModel,
+        groqModel,
         aiLanguage,
         usedByok: true,
         budgetExceeded: false,
@@ -250,19 +266,20 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
         userContext,
       };
     }
-    // Only fall back to another BYOK provider if the chosen provider has no server key either
     if (!chosenSystemKey) {
-      const otherByok: Array<{ provider: AIProviderName; key: string }> = [
-        { provider: "huggingface", key: byokHf },
-        { provider: "gemini", key: byokGemini },
-        { provider: "openai", key: byokOpenai },
+      const otherOrder: AIProviderName[] = [
+        "groq",
+        "huggingface",
+        "gemini",
+        "openai",
       ];
-      for (const c of otherByok) {
-        if (c.key) {
+      for (const p of otherOrder) {
+        if (byokMap[p]) {
           return {
-            provider: c.provider,
-            apiKey: c.key,
+            provider: p,
+            apiKey: byokMap[p],
             hfModel,
+            groqModel,
             aiLanguage,
             usedByok: true,
             budgetExceeded: false,
@@ -275,27 +292,21 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
   }
 
   // 2. Built-in Free Tier (Server System Key with Note Count Limit + Monthly USD Cap)
-  const systemCandidates: Array<{ provider: AIProviderName; key: string }> = [
-    {
-      provider: preferredProvider,
-      key:
-        preferredProvider === "gemini"
-          ? sysGemini
-          : preferredProvider === "openai"
-            ? sysOpenai
-            : sysHf,
-    },
-    { provider: "huggingface", key: sysHf },
-    { provider: "gemini", key: sysGemini },
-    { provider: "openai", key: sysOpenai },
+  const systemOrder: AIProviderName[] = [
+    preferredProvider,
+    "groq",
+    "huggingface",
+    "gemini",
+    "openai",
   ];
-  const matchedSystem = systemCandidates.find((c) => Boolean(c.key));
+  const matchedSystemProvider = systemOrder.find((p) => Boolean(sysMap[p]));
 
-  if (!matchedSystem) {
+  if (!matchedSystemProvider) {
     return {
       provider: preferredProvider,
       apiKey: "",
       hfModel,
+      groqModel,
       aiLanguage,
       usedByok: false,
       budgetExceeded: false,
@@ -304,8 +315,8 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
     };
   }
 
-  const resolvedSystemProvider = matchedSystem.provider;
-  const systemKey = matchedSystem.key;
+  const resolvedSystemProvider = matchedSystemProvider;
+  const systemKey = sysMap[matchedSystemProvider];
 
   const budgetCap = settings?.monthlySystemBudgetUsd ?? 2.0;
   const { count: freeUsedCount, spendUsd: spentThisMonth } =
@@ -316,6 +327,7 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
       provider: resolvedSystemProvider,
       apiKey: "",
       hfModel,
+      groqModel,
       aiLanguage,
       usedByok: false,
       budgetExceeded: false,
@@ -329,6 +341,7 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
       provider: resolvedSystemProvider,
       apiKey: "",
       hfModel,
+      groqModel,
       aiLanguage,
       usedByok: false,
       budgetExceeded: true,
@@ -341,6 +354,7 @@ async function resolveCredentials(): Promise<ResolvedCredentials> {
     provider: resolvedSystemProvider,
     apiKey: systemKey,
     hfModel,
+    groqModel,
     aiLanguage,
     usedByok: false,
     budgetExceeded: false,
@@ -522,6 +536,33 @@ export async function transcribeVoiceNote(
       usedByok: creds.usedByok,
       providerUsed: modelUsed,
       costUsd: estimateCostUsd("gemini", inTok, outTok, false),
+    };
+  }
+
+  if (creds.provider === "groq") {
+    const ext = (mimeType || "audio/webm").includes("mp4") ? "m4a" : "webm";
+    const fd = new FormData();
+    fd.append(
+      "file",
+      new Blob([Buffer.from(audioBytes)], { type: mimeType || "audio/webm" }),
+      `voice.${ext}`
+    );
+    fd.append("model", "whisper-large-v3-turbo");
+    const res = await fetch(`${GROQ_BASE_URL}/audio/transcriptions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${creds.apiKey}` },
+      body: fd,
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      throw new Error(`Groq Whisper error (${res.status}).`);
+    }
+    const data = (await res.json().catch(() => ({}))) as { text?: string };
+    return {
+      transcript: (data.text || "").trim().slice(0, SECURITY_LIMITS.MAX_TEXT_CHARS),
+      usedByok: creds.usedByok,
+      providerUsed: "groq:whisper-large-v3-turbo",
+      costUsd: 0.0002,
     };
   }
 
@@ -732,17 +773,22 @@ CLASSIFICATION RULES:
       modelUsed = used;
       usageIn = result.usage?.inputTokens ?? 0;
       usageOut = result.usage?.outputTokens ?? 0;
-    } else if (creds.provider === "huggingface") {
-      const hf = createOpenAI({
+    } else if (
+      creds.provider === "huggingface" ||
+      creds.provider === "groq"
+    ) {
+      const isGroq = creds.provider === "groq";
+      const compatClient = createOpenAI({
         apiKey: creds.apiKey,
-        baseURL: HF_ROUTER_BASE_URL,
+        baseURL: isGroq ? GROQ_BASE_URL : HF_ROUTER_BASE_URL,
       });
-      const hfChatModel = hf.chat(creds.hfModel);
-      modelUsed = `hf:${creds.hfModel}`;
+      const chosenModel = isGroq ? creds.groqModel : creds.hfModel;
+      const chatModel = compatClient.chat(chosenModel);
+      modelUsed = `${isGroq ? "groq" : "hf"}:${chosenModel}`;
 
       try {
         const result = await generateText({
-          model: hfChatModel,
+          model: chatModel,
           output: Output.object({ schema: StructuredNoteSchema }),
           system: systemPrompt,
           prompt: userPrompt,
@@ -754,9 +800,9 @@ CLASSIFICATION RULES:
         usageIn = result.usage?.inputTokens ?? 0;
         usageOut = result.usage?.outputTokens ?? 0;
       } catch {
-        const jsonInstruction = `${systemPrompt}\n\nRespond with ONLY a valid JSON object matching these exact keys (no markdown fences, no extra text): {"spaceId":"...","intentKind":"task|resource|idea","title":"...","summary":"...","subtasks":[],"dueDate":null,"priority":null,"categoryTag":null,"officialUrl":null,"pricingHint":null,"projectUseCase":null,"nextStep":null,"tags":[],"suggestedNewSpace":null}`;
+        const jsonInstruction = `${systemPrompt}\n\nRespond with ONLY a valid JSON object matching these exact keys (no markdown fences, no extra text): {"spaceId":"...","intentKind":"task|resource|idea","title":"...","summary":"...","subtasks":[],"dueDate":null,"remindInMinutes":null,"priority":null,"categoryTag":null,"officialUrl":null,"pricingHint":null,"projectUseCase":null,"nextStep":null,"tags":[],"suggestedNewSpace":null}`;
         const rawRes = await generateText({
-          model: hfChatModel,
+          model: chatModel,
           system: jsonInstruction,
           prompt: userPrompt,
           abortSignal: AbortSignal.timeout(15_000),

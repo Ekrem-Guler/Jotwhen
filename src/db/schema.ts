@@ -3,7 +3,7 @@ import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
 export type SpaceKind = "tasks" | "resources" | "ideas" | "custom";
 export type NoteInputType = "text" | "voice";
 export type NoteStatus = "processing" | "completed" | "error";
-export type AIProviderName = "gemini" | "openai" | "huggingface";
+export type AIProviderName = "gemini" | "groq" | "openai" | "huggingface";
 export type AILanguageMode = "auto" | "tr" | "en";
 export type BoardStage = "backlog" | "todo" | "in_progress" | "done";
 export type SprintStatus = "active" | "completed";
@@ -109,7 +109,9 @@ export const appSettings = sqliteTable("app_settings", {
   encryptedGeminiKey: text("encrypted_gemini_key").notNull().default(""),
   encryptedOpenaiKey: text("encrypted_openai_key").notNull().default(""),
   encryptedHfKey: text("encrypted_hf_key").notNull().default(""),
-  hfModel: text("hf_model").notNull().default("Qwen/Qwen2.5-7B-Instruct"),
+  hfModel: text("hf_model").notNull().default("meta-llama/Llama-3.1-8B-Instruct"),
+  encryptedGroqKey: text("encrypted_groq_key").notNull().default(""),
+  groqModel: text("groq_model").notNull().default("llama-3.3-70b-versatile"),
   monthlySystemBudgetUsd: real("monthly_system_budget_usd")
     .notNull()
     .default(2.0),

@@ -26,6 +26,10 @@ export function SettingsModal({
     settings.aiLanguage || "auto"
   );
   const [preferByok, setPreferByok] = useState(settings.preferByok);
+  const [groqKey, setGroqKey] = useState("");
+  const [groqModel, setGroqModel] = useState(
+    settings.groqModel || "llama-3.3-70b-versatile"
+  );
   const [geminiKey, setGeminiKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
   const [hfKey, setHfKey] = useState("");
@@ -37,6 +41,7 @@ export function SettingsModal({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   async function handleSave(extraFlags?: {
+    clearGroqKey?: boolean;
     clearGeminiKey?: boolean;
     clearOpenaiKey?: boolean;
     clearHfKey?: boolean;
@@ -52,6 +57,8 @@ export function SettingsModal({
           activeProvider,
           aiLanguage,
           preferByok,
+          groqApiKey: groqKey.trim() || undefined,
+          groqModel: groqModel.trim() || undefined,
           geminiApiKey: geminiKey.trim() || undefined,
           openaiApiKey: openaiKey.trim() || undefined,
           hfApiKey: hfKey.trim() || undefined,
@@ -65,6 +72,7 @@ export function SettingsModal({
         error?: string;
       };
       if (res.ok && data.settings) {
+        setGroqKey("");
         setGeminiKey("");
         setOpenaiKey("");
         setHfKey("");
@@ -216,7 +224,8 @@ export function SettingsModal({
             {!preferByok && !settings.hasSystemKey && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
                 Server built-in key is not configured yet. Add{" "}
-                <code className="font-mono font-semibold">HF_TOKEN</code> or{" "}
+                <code className="font-mono font-semibold">GROQ_API_KEY</code>,{" "}
+                <code className="font-mono font-semibold">HF_TOKEN</code>, or{" "}
                 <code className="font-mono font-semibold">
                   GOOGLE_GENERATIVE_AI_API_KEY
                 </code>{" "}
@@ -225,7 +234,19 @@ export function SettingsModal({
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-2 pt-1">
+            <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => setActiveProvider("groq")}
+                className={`rounded-xl border px-2.5 py-2 text-left text-xs transition ${
+                  activeProvider === "groq"
+                    ? "border-blue-500 bg-blue-50 text-blue-900"
+                    : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300"
+                }`}
+              >
+                <div className="font-semibold">Groq</div>
+                <div className="text-[10px] opacity-80">Fast + Free Tier</div>
+              </button>
               <button
                 type="button"
                 onClick={() => setActiveProvider("gemini")}
@@ -264,6 +285,46 @@ export function SettingsModal({
               </button>
             </div>
 
+            {/* Groq API Key & Model */}
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-zinc-700 font-medium">
+                  Groq API Key (Free Tier + Whisper Voice)
+                </span>
+                {settings.hasGroqByok && (
+                  <span className="flex items-center gap-2 font-mono text-[11px] text-emerald-700">
+                    {settings.maskedGroqKey}
+                    <button
+                      type="button"
+                      onClick={() => void handleSave({ clearGroqKey: true })}
+                      className="text-rose-600 hover:underline inline-flex items-center gap-0.5"
+                      title="Remove Key"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </span>
+                )}
+              </div>
+              <input
+                type="password"
+                value={groqKey}
+                onChange={(e) => setGroqKey(e.target.value)}
+                placeholder={
+                  settings.hasGroqByok
+                    ? "Enter a new key to replace..."
+                    : "gsk_... (free at console.groq.com/keys)"
+                }
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={groqModel}
+                onChange={(e) => setGroqModel(e.target.value)}
+                placeholder="llama-3.3-70b-versatile or llama-3.1-8b-instant"
+                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 font-mono text-[11px] text-zinc-700 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
             {/* Hugging Face Token & Model */}
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-xs">
@@ -299,7 +360,7 @@ export function SettingsModal({
                 type="text"
                 value={hfModel}
                 onChange={(e) => setHfModel(e.target.value)}
-                placeholder="Qwen/Qwen2.5-7B-Instruct"
+                placeholder="meta-llama/Llama-3.1-8B-Instruct"
                 className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 font-mono text-[11px] text-zinc-700 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-none"
               />
             </div>

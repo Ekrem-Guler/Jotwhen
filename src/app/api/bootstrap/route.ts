@@ -85,8 +85,10 @@ export async function GET(request: Request) {
   const rawGemini = decryptSecret(cfg?.encryptedGeminiKey);
   const rawOpenai = decryptSecret(cfg?.encryptedOpenaiKey);
   const rawHf = decryptSecret(cfg?.encryptedHfKey);
+  const rawGroq = decryptSecret(cfg?.encryptedGroqKey);
   const hasSystemKey = Boolean(
     process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+      process.env.GROQ_API_KEY?.trim() ||
       process.env.OPENAI_API_KEY?.trim() ||
       process.env.HF_TOKEN?.trim() ||
       process.env.HUGGINGFACE_API_KEY?.trim()
@@ -103,7 +105,16 @@ export async function GET(request: Request) {
     maskedOpenaiKey: maskApiKey(rawOpenai),
     hasHfByok: Boolean(rawHf),
     maskedHfKey: maskApiKey(rawHf),
-    hfModel: cfg?.hfModel || process.env.HF_MODEL?.trim() || "Qwen/Qwen2.5-7B-Instruct",
+    hfModel:
+      cfg?.hfModel ||
+      process.env.HF_MODEL?.trim() ||
+      "meta-llama/Llama-3.1-8B-Instruct",
+    hasGroqByok: Boolean(rawGroq),
+    maskedGroqKey: maskApiKey(rawGroq),
+    groqModel:
+      cfg?.groqModel ||
+      process.env.GROQ_MODEL?.trim() ||
+      "llama-3.3-70b-versatile",
     hasSystemKey,
     monthlySystemBudgetUsd: cfg?.monthlySystemBudgetUsd ?? 2.0,
     passwordProtectionEnabled: isPasswordProtectionEnabled(),

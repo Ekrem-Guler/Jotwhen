@@ -526,7 +526,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
 
   const aiConfigured = Boolean(
     settings &&
-      (settings.hasGeminiByok ||
+      (settings.hasGroqByok ||
+        settings.hasGeminiByok ||
         settings.hasOpenaiByok ||
         settings.hasHfByok ||
         settings.hasSystemKey)
@@ -1245,15 +1246,18 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
               <Sparkles className="h-3.5 w-3.5 text-blue-600" />
               <span className="hidden sm:inline">
                 {settings?.preferByok &&
-                (settings.hasGeminiByok ||
+                (settings.hasGroqByok ||
+                  settings.hasGeminiByok ||
                   settings.hasOpenaiByok ||
                   settings.hasHfByok)
                   ? `${
-                      settings.activeProvider === "openai"
-                        ? "OpenAI"
-                        : settings.activeProvider === "huggingface"
-                          ? "Hugging Face"
-                          : "Gemini"
+                      settings.activeProvider === "groq"
+                        ? "Groq"
+                        : settings.activeProvider === "openai"
+                          ? "OpenAI"
+                          : settings.activeProvider === "huggingface"
+                            ? "Hugging Face"
+                            : "Gemini"
                     } • BYOK`
                   : `Free • ${usageStats.freeCreditsRemaining}/${usageStats.freeCreditsLimit}`}
               </span>
@@ -1272,7 +1276,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
               <span className="flex items-center gap-2">
                 <KeyRound className="h-4 w-4 shrink-0 text-amber-600" />
                 <span>
-                  Connect a Gemini or OpenAI API key in{" "}
+                  Connect a Groq (free tier), Gemini, or OpenAI API key in{" "}
                   <strong>Context & AI</strong> to enable AI summaries and voice
                   transcription.
                 </span>
