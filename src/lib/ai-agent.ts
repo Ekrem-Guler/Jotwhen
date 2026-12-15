@@ -33,7 +33,8 @@ const DEFAULT_HF_MODEL =
   process.env.HF_MODEL?.trim() || "meta-llama/Llama-3.1-8B-Instruct";
 const HF_ROUTER_BASE_URL = "https://router.huggingface.co/v1";
 const DEFAULT_GROQ_MODEL =
-  process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+  process.env.GROQ_MODEL?.trim() || "qwen/qwen3.8-27b";
+const GROQ_FALLBACK_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"];
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 export const FREE_MONTHLY_AI_LIMIT = Math.max(
   1,
@@ -54,6 +55,8 @@ function isRetriableModelError(err: unknown): boolean {
     msg.includes("503") ||
     msg.includes("429") ||
     msg.includes("not found") ||
+    msg.includes("does not exist") ||
+    msg.includes("decommissioned") ||
     msg.includes("404") ||
     msg.includes("is not supported") ||
     msg.includes("deprecated")
@@ -782,44 +785,79 @@ CLASSIFICATION RULES:
         apiKey: creds.apiKey,
         baseURL: isGroq ? GROQ_BASE_URL : HF_ROUTER_BASE_URL,
       });
-      const chosenModel = isGroq ? creds.groqModel : creds.hfModel;
-      const chatModel = compatClient.chat(chosenModel);
-      modelUsed = `${isGroq ? "groq" : "hf"}:${chosenModel}`;
+      const candidateModels = isGroq
+        ? Array.from(new Set([creds.groqModel, ...GROQ_FALLBACK_MODELS]))
+        : [creds.hfModel];
 
-      try {
-        const result = await generateText({
-          model: chatModel,
-          output: Output.object({ schema: StructuredNoteSchema }),
-          system: systemPrompt,
-          prompt: userPrompt,
-          abortSignal: AbortSignal.timeout(15_000),
-          maxRetries: 0,
-          maxOutputTokens: SECURITY_LIMITS.MAX_OUTPUT_TOKENS,
-        });
-        parsed = result.output;
-        usageIn = result.usage?.inputTokens ?? 0;
-        usageOut = result.usage?.outputTokens ?? 0;
-      } catch {
-        const jsonInstruction = `${systemPrompt}\n\nRespond with ONLY a valid JSON object matching these exact keys (no markdown fences, no extra text): {"spaceId":"...","intentKind":"task|resource|idea","title":"...","summary":"...","subtasks":[],"dueDate":null,"remindInMinutes":null,"priority":null,"categoryTag":null,"officialUrl":null,"pricingHint":null,"projectUseCase":null,"nextStep":null,"tags":[],"suggestedNewSpace":null}`;
-        const rawRes = await generateText({
-          model: chatModel,
-          system: jsonInstruction,
-          prompt: userPrompt,
-          abortSignal: AbortSignal.timeout(15_000),
-          maxRetries: 0,
-          maxOutputTokens: SECURITY_LIMITS.MAX_OUTPUT_TOKENS,
-        });
-        const cleaned = rawRes.text
-          .trim()
-          .replace(/^```(?:json)?\s*/i, "")
-          .replace(/```$/i, "")
-          .trim();
-        const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
-        const rawObj = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
-        parsed = StructuredNoteSchema.parse(rawObj);
-        usageIn = rawRes.usage?.inputTokens ?? 0;
-        usageOut = rawRes.usage?.outputTokens ?? 0;
+      let lastCompatErr: unknown;
+      let resolvedResult:
+        | { parsed: StructuredNoteOutput; modelUsed: string; usageIn: number; usageOut: number }
+        | null = null;
+
+      for (const candidate of candidateModels) {
+        const chatModel = compatClient.chat(candidate);
+        const label = `${isGroq ? "groq" : "hf"}:${candidate}`;
+        try {
+          try {
+            const result = await generateText({
+              model: chatModel,
+              output: Output.object({ schema: StructuredNoteSchema }),
+              system: systemPrompt,
+              prompt: userPrompt,
+              abortSignal: AbortSignal.timeout(15_000),
+              maxRetries: 0,
+              maxOutputTokens: SECURITY_LIMITS.MAX_OUTPUT_TOKENS,
+            });
+            resolvedResult = {
+              parsed: result.output,
+              modelUsed: label,
+              usageIn: result.usage?.inputTokens ?? 0,
+              usageOut: result.usage?.outputTokens ?? 0,
+            };
+            break;
+          } catch (structuredErr) {
+            if (isRetriableModelError(structuredErr)) {
+              throw structuredErr;
+            }
+            const jsonInstruction = `${systemPrompt}\n\nRespond with ONLY a valid JSON object matching these exact keys (no markdown fences, no extra text): {"spaceId":"...","intentKind":"task|resource|idea","title":"...","summary":"...","subtasks":[],"dueDate":null,"remindInMinutes":null,"priority":null,"categoryTag":null,"officialUrl":null,"pricingHint":null,"projectUseCase":null,"nextStep":null,"tags":[],"suggestedNewSpace":null}`;
+            const rawRes = await generateText({
+              model: chatModel,
+              system: jsonInstruction,
+              prompt: userPrompt,
+              abortSignal: AbortSignal.timeout(15_000),
+              maxRetries: 0,
+              maxOutputTokens: SECURITY_LIMITS.MAX_OUTPUT_TOKENS,
+            });
+            const cleaned = rawRes.text
+              .trim()
+              .replace(/^```(?:json)?\s*/i, "")
+              .replace(/```$/i, "")
+              .trim();
+            const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+            const rawObj = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+            resolvedResult = {
+              parsed: StructuredNoteSchema.parse(rawObj),
+              modelUsed: label,
+              usageIn: rawRes.usage?.inputTokens ?? 0,
+              usageOut: rawRes.usage?.outputTokens ?? 0,
+            };
+            break;
+          }
+        } catch (err) {
+          lastCompatErr = err;
+          if (!isRetriableModelError(err)) {
+            throw err;
+          }
+        }
       }
+
+      if (!resolvedResult) {
+        throw lastCompatErr ?? new Error("All candidate models failed.");
+      }
+      parsed = resolvedResult.parsed;
+      modelUsed = resolvedResult.modelUsed;
+      usageIn = resolvedResult.usageIn;
+      usageOut = resolvedResult.usageOut;
     } else {
       const openai = createOpenAI({ apiKey: creds.apiKey });
       const result = await generateText({

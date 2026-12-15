@@ -111,7 +111,7 @@ export const appSettings = sqliteTable("app_settings", {
   encryptedHfKey: text("encrypted_hf_key").notNull().default(""),
   hfModel: text("hf_model").notNull().default("meta-llama/Llama-3.1-8B-Instruct"),
   encryptedGroqKey: text("encrypted_groq_key").notNull().default(""),
-  groqModel: text("groq_model").notNull().default("llama-3.3-70b-versatile"),
+  groqModel: text("groq_model").notNull().default("qwen/qwen3.8-27b"),
   monthlySystemBudgetUsd: real("monthly_system_budget_usd")
     .notNull()
     .default(2.0),

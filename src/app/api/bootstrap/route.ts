@@ -114,7 +114,7 @@ export async function GET(request: Request) {
     groqModel:
       cfg?.groqModel ||
       process.env.GROQ_MODEL?.trim() ||
-      "llama-3.3-70b-versatile",
+      "qwen/qwen3.8-27b",
     hasSystemKey,
     monthlySystemBudgetUsd: cfg?.monthlySystemBudgetUsd ?? 2.0,
     passwordProtectionEnabled: isPasswordProtectionEnabled(),

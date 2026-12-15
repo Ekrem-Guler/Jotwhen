@@ -72,7 +72,7 @@ export async function PUT(request: Request) {
   const nextGroqModel =
     typeof body.groqModel === "string" && body.groqModel.trim().length > 0
       ? body.groqModel.trim().slice(0, 100)
-      : (current?.groqModel || "llama-3.3-70b-versatile");
+      : (current?.groqModel || "qwen/qwen3.8-27b");
 
   const nextProvider: AIProviderName =
     body.activeProvider === "openai" ||

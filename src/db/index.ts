@@ -160,7 +160,7 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
           encrypted_hf_key TEXT NOT NULL DEFAULT '',
           hf_model TEXT NOT NULL DEFAULT 'meta-llama/Llama-3.1-8B-Instruct',
           encrypted_groq_key TEXT NOT NULL DEFAULT '',
-          groq_model TEXT NOT NULL DEFAULT 'llama-3.3-70b-versatile',
+          groq_model TEXT NOT NULL DEFAULT 'qwen/qwen3.8-27b',
           monthly_system_budget_usd REAL NOT NULL DEFAULT 2.0,
           updated_at INTEGER NOT NULL
         );
@@ -237,7 +237,7 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
       }
       try {
         await client.execute(
-          `ALTER TABLE app_settings ADD COLUMN groq_model TEXT NOT NULL DEFAULT 'llama-3.3-70b-versatile'`
+          `ALTER TABLE app_settings ADD COLUMN groq_model TEXT NOT NULL DEFAULT 'qwen/qwen3.8-27b'`
         );
       } catch {
         // Column already exists

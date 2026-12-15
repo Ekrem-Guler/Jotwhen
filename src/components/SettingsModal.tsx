@@ -28,7 +28,7 @@ export function SettingsModal({
   const [preferByok, setPreferByok] = useState(settings.preferByok);
   const [groqKey, setGroqKey] = useState("");
   const [groqModel, setGroqModel] = useState(
-    settings.groqModel || "llama-3.3-70b-versatile"
+    settings.groqModel || "qwen/qwen3.8-27b"
   );
   const [geminiKey, setGeminiKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
@@ -320,7 +320,7 @@ export function SettingsModal({
                 type="text"
                 value={groqModel}
                 onChange={(e) => setGroqModel(e.target.value)}
-                placeholder="llama-3.3-70b-versatile or llama-3.1-8b-instant"
+                placeholder="qwen/qwen3.8-27b or openai/gpt-oss-120b"
                 className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 font-mono text-[11px] text-zinc-700 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-none"
               />
             </div>
