@@ -5,6 +5,8 @@ export type NoteInputType = "text" | "voice";
 export type NoteStatus = "processing" | "completed" | "error";
 export type AIProviderName = "gemini" | "openai" | "huggingface";
 export type AILanguageMode = "auto" | "tr" | "en";
+export type BoardStage = "backlog" | "todo" | "in_progress" | "done";
+export type SprintStatus = "active" | "completed";
 
 export interface SubtaskItem {
   id: string;
@@ -36,6 +38,19 @@ export const projects = sqliteTable("projects", {
   color: text("color").notNull().default("emerald"),
   position: integer("position").notNull().default(0),
   isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
+  createdAt: integer("created_at").notNull(),
+});
+
+export const sprints = sqliteTable("sprints", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().default("owner"),
+  projectId: text("project_id").notNull().default("default"),
+  name: text("name").notNull(),
+  goal: text("goal").notNull().default(""),
+  status: text("status").$type<SprintStatus>().notNull().default("active"),
+  startsAt: integer("starts_at").notNull(),
+  endsAt: integer("ends_at").notNull(),
+  completedAt: integer("completed_at"),
   createdAt: integer("created_at").notNull(),
 });
 
@@ -71,6 +86,8 @@ export const notes = sqliteTable("notes", {
   costUsd: real("cost_usd").notNull().default(0),
   remindAt: integer("remind_at"),
   remindedAt: integer("reminded_at"),
+  boardStage: text("board_stage").$type<BoardStage>().notNull().default("todo"),
+  sprintId: text("sprint_id"),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });
@@ -106,6 +123,7 @@ export const entityCache = sqliteTable("entity_cache", {
 });
 
 export type ProjectRow = typeof projects.$inferSelect;
+export type SprintRow = typeof sprints.$inferSelect;
 export type SpaceRow = typeof spaces.$inferSelect;
 export type NoteRow = typeof notes.$inferSelect;
 export type AppSettingsRow = typeof appSettings.$inferSelect;

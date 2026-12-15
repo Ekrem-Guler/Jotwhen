@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
-import { notes, type NoteMetadata } from "@/db/schema";
+import { notes, type BoardStage, type NoteMetadata } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
 import { processAndEnrichNote } from "@/lib/ai-agent";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -33,6 +33,8 @@ export async function PATCH(
     dismissSuggestion?: boolean;
     remindAt?: number | null;
     remindInMinutes?: number | null;
+    boardStage?: BoardStage;
+    sprintId?: string | null;
     action?: "reprocess";
   };
 
@@ -69,9 +71,17 @@ export async function PATCH(
     meta = {};
   }
 
-  if (body.toggleCompleted) {
+  let nextBoardStage: BoardStage = row.boardStage || "todo";
+  if (body.boardStage) {
+    nextBoardStage = body.boardStage;
+    meta.isCompleted = body.boardStage === "done";
+  } else if (body.toggleCompleted) {
     meta.isCompleted = !meta.isCompleted;
+    nextBoardStage = meta.isCompleted ? "done" : "todo";
   }
+
+  const nextSprintId =
+    "sprintId" in body ? (body.sprintId ?? null) : row.sprintId;
 
   if (body.toggleShowRaw) {
     meta.showRawOnly = !meta.showRawOnly;
@@ -117,6 +127,8 @@ export async function PATCH(
       metadataJson: JSON.stringify(meta),
       remindAt: nextRemindAt,
       remindedAt: nextRemindedAt,
+      boardStage: nextBoardStage,
+      sprintId: nextSprintId,
       updatedAt: Date.now(),
     })
     .where(eq(notes.id, id));

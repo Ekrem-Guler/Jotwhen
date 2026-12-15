@@ -34,18 +34,21 @@ import {
   ChevronRight,
   ArrowUpRight,
   Bell,
+  Kanban,
 } from "lucide-react";
 import type {
   ClientNote,
   ClientProject,
   ClientSettings,
   ClientSpace,
+  ClientSprint,
   UsageStats,
 } from "@/lib/serializers";
 import { CaptureBar } from "./CaptureBar";
 import { SettingsModal } from "./SettingsModal";
 import { PinLockScreen } from "./PinLockScreen";
 import { ConfirmDialog, type DeleteDialogState } from "./ConfirmDialog";
+import { AgileBoard } from "./AgileBoard";
 
 interface NotesWorkspaceProps {
   initialAuthenticated: boolean;
@@ -101,6 +104,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
   const [loading, setLoading] = useState(initialAuthenticated);
 
   const [projects, setProjects] = useState<ClientProject[]>([]);
+  const [sprints, setSprints] = useState<ClientSprint[]>([]);
   const [spaces, setSpaces] = useState<ClientSpace[]>([]);
   const [notes, setNotes] = useState<ClientNote[]>([]);
   const [settings, setSettings] = useState<ClientSettings | null>(null);
@@ -117,6 +121,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
   const [activeSpaceTab, setActiveSpaceTab] = useState<string>("all");
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
   const [composeHeroMode, setComposeHeroMode] = useState<boolean>(false);
+  const [layoutMode, setLayoutMode] = useState<"list" | "agile">("list");
   const [viewMode, setViewMode] = useState<"ai" | "titles" | "raw">("ai");
   const [openMenuNoteId, setOpenMenuNoteId] = useState<string | null>(null);
 
@@ -147,12 +152,14 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
       if (!res.ok) return;
       const data = (await res.json()) as {
         projects: ClientProject[];
+        sprints?: ClientSprint[];
         spaces: ClientSpace[];
         notes: ClientNote[];
         settings: ClientSettings;
         usageStats: UsageStats;
       };
       setProjects(data.projects || []);
+      setSprints(data.sprints || []);
       setSpaces(data.spaces);
       setNotes(data.notes);
       setSettings(data.settings);
@@ -176,6 +183,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
       if (res.ok) {
         const data = (await res.json()) as {
           projects: ClientProject[];
+          sprints?: ClientSprint[];
           spaces: ClientSpace[];
           notes: ClientNote[];
           settings: ClientSettings;
@@ -183,6 +191,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
         };
         if (!cancelled) {
           setProjects(data.projects || []);
+          setSprints(data.sprints || []);
           setSpaces(data.spaces);
           setNotes(data.notes);
           setSettings(data.settings);
@@ -1165,7 +1174,27 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {!showCenteredHero && !focusedNote && filteredNotes.length > 0 && (
+            {!showCenteredHero && !focusedNote && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLayoutMode((m) => (m === "agile" ? "list" : "agile"))
+                }
+                title="Switch between classic List and Agile Trial Board"
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  layoutMode === "agile"
+                    ? "bg-blue-600 text-white"
+                    : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900"
+                }`}
+              >
+                <Kanban className="h-3 w-3" />
+                <span>{layoutMode === "agile" ? "List" : "Agile"}</span>
+              </button>
+            )}
+            {!showCenteredHero &&
+              !focusedNote &&
+              layoutMode === "list" &&
+              filteredNotes.length > 0 && (
               <div className="inline-flex items-center rounded-full bg-zinc-100 p-0.5 text-[11px]">
                 <button
                   type="button"
@@ -1787,6 +1816,38 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                   activeSpaceId={activeSpaceTab}
                   parentNoteId={focusedNote.id}
                   parentNoteTitle={focusedNote.title || focusedNote.rawText}
+                  onNoteCreated={(newNote) => {
+                    setNotes((prev) => [newNote, ...prev]);
+                  }}
+                  onError={(msg) => setToastError(msg)}
+                />
+              </div>
+            </div>
+          </>
+        ) : layoutMode === "agile" ? (
+          /* Agile Trial Mode (Kanban Board + Weekly Sprint) */
+          <>
+            <main className="flex-1 overflow-y-auto px-5 py-4">
+              <AgileBoard
+                projectId={activeProject.id}
+                projectName={activeProject.name}
+                notes={projectNotes}
+                spaces={spaces}
+                sprints={sprints}
+                onSelectNote={(id) => setFocusedNoteId(id)}
+                onPatchNote={handlePatchNote}
+                onSprintsChanged={fetchBootstrap}
+                onError={(msg) => setToastError(msg)}
+              />
+            </main>
+
+            <div className="px-5 pb-5 pt-2 bg-gradient-to-t from-white via-white to-transparent">
+              <div className="mx-auto w-full max-w-3xl">
+                <CaptureBar
+                  activeProjectId={activeProject.id}
+                  activeProjectName={activeProject.name}
+                  spaces={spaces}
+                  activeSpaceId={activeSpaceTab}
                   onNoteCreated={(newNote) => {
                     setNotes((prev) => [newNote, ...prev]);
                   }}

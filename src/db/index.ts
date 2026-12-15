@@ -95,6 +95,19 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
           created_at INTEGER NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS sprints (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL DEFAULT 'owner',
+          project_id TEXT NOT NULL DEFAULT 'default',
+          name TEXT NOT NULL,
+          goal TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'active',
+          starts_at INTEGER NOT NULL,
+          ends_at INTEGER NOT NULL,
+          completed_at INTEGER,
+          created_at INTEGER NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS spaces (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL DEFAULT 'owner',
@@ -127,6 +140,8 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
           cost_usd REAL NOT NULL DEFAULT 0,
           remind_at INTEGER,
           reminded_at INTEGER,
+          board_stage TEXT NOT NULL DEFAULT 'todo',
+          sprint_id TEXT,
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL
         );
@@ -196,6 +211,18 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
       }
       try {
         await client.execute(`ALTER TABLE notes ADD COLUMN reminded_at INTEGER`);
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(
+          `ALTER TABLE notes ADD COLUMN board_stage TEXT NOT NULL DEFAULT 'todo'`
+        );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(`ALTER TABLE notes ADD COLUMN sprint_id TEXT`);
       } catch {
         // Column already exists
       }

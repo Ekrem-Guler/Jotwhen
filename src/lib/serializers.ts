@@ -1,6 +1,7 @@
 import type {
   AILanguageMode,
   AIProviderName,
+  BoardStage,
   NoteInputType,
   NoteMetadata,
   NoteRow,
@@ -8,7 +9,20 @@ import type {
   ProjectRow,
   SpaceKind,
   SpaceRow,
+  SprintRow,
+  SprintStatus,
 } from "@/db/schema";
+
+export interface ClientSprint {
+  id: string;
+  projectId: string;
+  name: string;
+  goal: string;
+  status: SprintStatus;
+  startsAt: number;
+  endsAt: number;
+  completedAt: number | null;
+}
 
 export interface ClientProject {
   id: string;
@@ -46,6 +60,8 @@ export interface ClientNote {
   costUsd: number;
   remindAt: number | null;
   remindedAt: number | null;
+  boardStage: BoardStage;
+  sprintId: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -74,6 +90,19 @@ export interface UsageStats {
   freeCreditsUsed: number;
   freeCreditsLimit: number;
   freeCreditsRemaining: number;
+}
+
+export function serializeSprint(row: SprintRow): ClientSprint {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    goal: row.goal,
+    status: row.status,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    completedAt: row.completedAt ?? null,
+  };
 }
 
 export function serializeProject(row: ProjectRow): ClientProject {
@@ -123,6 +152,11 @@ export function serializeNote(row: NoteRow): ClientNote {
     costUsd: row.costUsd,
     remindAt: row.remindAt ?? null,
     remindedAt: row.remindedAt ?? null,
+    boardStage:
+      metadata.isCompleted && row.boardStage !== "done"
+        ? "done"
+        : (row.boardStage || "todo"),
+    sprintId: row.sprintId ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

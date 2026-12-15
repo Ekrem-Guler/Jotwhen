@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
-import { appSettings, notes, projects, spaces } from "@/db/schema";
+import { appSettings, notes, projects, spaces, sprints } from "@/db/schema";
 import { isAuthenticated, isPasswordProtectionEnabled } from "@/lib/auth";
 import { handleCorsPreflight, withCors } from "@/lib/cors";
 import { decryptSecret, maskApiKey } from "@/lib/crypto";
@@ -13,6 +13,7 @@ import {
   serializeNote,
   serializeProject,
   serializeSpace,
+  serializeSprint,
   type ClientSettings,
   type UsageStats,
 } from "@/lib/serializers";
@@ -43,15 +44,20 @@ export async function GET(request: Request) {
     })
     .where(and(eq(notes.status, "processing"), lt(notes.updatedAt, staleCutoff)));
 
-  const [projectRows, spaceRows, noteRows, settingsRows] = await Promise.all([
-    db
-      .select()
-      .from(projects)
-      .orderBy(asc(projects.position), asc(projects.createdAt)),
-    db.select().from(spaces).orderBy(asc(spaces.position), asc(spaces.createdAt)),
-    db.select().from(notes).orderBy(desc(notes.createdAt)).limit(400),
-    db.select().from(appSettings).where(eq(appSettings.id, "owner")),
-  ]);
+  const [projectRows, sprintRows, spaceRows, noteRows, settingsRows] =
+    await Promise.all([
+      db
+        .select()
+        .from(projects)
+        .orderBy(asc(projects.position), asc(projects.createdAt)),
+      db.select().from(sprints).orderBy(desc(sprints.createdAt)),
+      db
+        .select()
+        .from(spaces)
+        .orderBy(asc(spaces.position), asc(spaces.createdAt)),
+      db.select().from(notes).orderBy(desc(notes.createdAt)).limit(400),
+      db.select().from(appSettings).where(eq(appSettings.id, "owner")),
+    ]);
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -122,6 +128,7 @@ export async function GET(request: Request) {
     request,
     NextResponse.json({
       projects: projectRows.map(serializeProject),
+      sprints: sprintRows.map(serializeSprint),
       spaces: spaceRows.map(serializeSpace),
       notes: noteRows.map(serializeNote),
       settings,
