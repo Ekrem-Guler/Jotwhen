@@ -2,7 +2,8 @@
 
 
 **Live demo:** https://zeronote-demo.leapingmelon64.chatgpt.site
-Shared demo with sample data. Please don't enter personal information or API keys
+Simplified demo of the agent flow with sample data; notes stay in your browser tab
+unless you run the agent, which sends them to Groq. The full app is in this repo.
 
 A minimalist, zero-friction AI note-taking and research PWA. Capture hasty single-word notes (`"Semrush"`, `"Obsidian"`), half-baked tasks (`"budget presentation tomorrow"`), or **45-second voice memos** — a background AI agent classifies, researches, and structures them automatically.
 
