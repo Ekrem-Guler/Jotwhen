@@ -1,5 +1,9 @@
 # ZeroNote — Zero-Friction AI Note & Research Agent
 
+
+**Live demo:** https://zeronote-demo.leapingmelon64.chatgpt.site
+Shared demo with sample data. Please don't enter personal information or API keys
+
 A minimalist, zero-friction AI note-taking and research PWA. Capture hasty single-word notes (`"Semrush"`, `"Obsidian"`), half-baked tasks (`"budget presentation tomorrow"`), or **45-second voice memos** — a background AI agent classifies, researches, and structures them automatically.
 
 ## Features
