@@ -15,6 +15,7 @@ write("worker/index.js","const clips="+JSON.stringify(clips)+";\nconst assets="+
 const targets=[];
 if(process.argv.includes("--vercel"))targets.push("vercel/public/");
 if(process.argv.includes("--netlify"))targets.push("netlify/public/");
+if(process.argv.includes("--cloudflare"))targets.push("cloudflare/public/");
 if(targets.length){
   const {mkdirSync,copyFileSync}=await import("node:fs");
   const client=js.replaceAll('"/agent"','"/api/agent"').replaceAll('"/status"','"/api/status"');

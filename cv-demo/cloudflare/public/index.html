@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#bedbd6">
+<title>ZeroNote — Etkileşimli demo</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/demo.js" defer></script>
+</head>
+<body>
+<div id="world" aria-hidden="true"><canvas id="view"></canvas><canvas id="life"></canvas></div>
+<header>
+<div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect width="48" height="48" rx="12" fill="#173e35"/>
+  <path fill="#fff9e9" d="M11 10h27L20 32h17v6H8l18-22H11z"/>
+  <path fill="#ff895f" d="M30 22h8v8H23z"/>
+</svg>
+ZeroNote</div>
+<nav>
+<button id="watch"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg><span data-t="watch"></span></button>
+<button id="about" data-t="about"></button>
+<div class="langs"><button id="tr" lang="tr" aria-label="Türkçe" aria-pressed="true">TR</button><span>/</span><button id="en" lang="en" aria-label="English" aria-pressed="false">EN</button></div>
+<button id="inbox"><svg viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3zM3 13h5l2 3h4l2-3h5"/></svg><span data-t="inbox"></span><b id="count">3</b></button>
+</nav>
+</header>
+<main id="stage" data-page="write">
+<h1 id="headline"></h1>
+<div class="book" id="book">
+<div class="paper">
+<div class="binding" aria-hidden="true"></div>
+<section id="write">
+<div class="row topline"><button id="quickOpen" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-9 3v5m-2.5-2.5h5"/></svg><span data-t="quick"></span><kbd>Alt N</kbd></button>
+<button id="sample"><svg viewBox="0 0 24 24"><path d="M3 6h2c6 0 6 12 12 12h4m-4-4 4 4-4 4M3 18h2c2 0 3.5-1.5 5-4M14 8q1-2 4-2h3m-4-4 4 4-4 4"/></svg><span data-t="sample"></span></button><button id="clear" data-t="clear"></button></div>
+<textarea id="draft" rows="3" maxlength="500" spellcheck="false" autocomplete="off"></textarea>
+<div id="clock" aria-live="polite"></div>
+<div class="row actions">
+<button id="raw"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span data-t="raw"></span></button>
+<button id="run" class="primary"><svg viewBox="0 0 24 24"><path d="M2 11v2m5-7v12m5-16v20m5-16v12m5-7v2"/></svg><span data-t="run"></span><kbd>Ctrl ↵</kbd></button>
+</div>
+<p id="message" role="alert"></p>
+</section>
+<section id="output" hidden aria-live="polite"></section>
+</div>
+</div>
+<p class="privacy" id="privacy" data-t="privacy"></p>
+<div class="videos" aria-label="Demo videos">
+<button id="watchTr" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg><span>Türkçe Demo Videosu</span></button>
+<button id="watchEn" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg><span>English Walkthrough</span></button>
+</div>
+</main>
+<footer><button id="motion"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><span></span></button><button id="help" data-t="about"></button><button id="reset"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg><span data-t="reset"></span></button></footer>
+<dialog id="quick"><div class="row"><b>ZeroNote <span data-t="quick"></span></b><button class="close">×</button></div>
+<textarea id="quickDraft" rows="3" maxlength="500" autocomplete="off" spellcheck="false" autofocus></textarea>
+<div id="quickClock" aria-live="polite"></div>
+<div class="row actions"><button id="quickSave"><span data-t="raw"></span><kbd>Enter</kbd></button><button id="quickRun" class="primary" data-t="run"></button></div>
+<p class="meta" data-t="simulation"></p></dialog>
+<dialog id="movie"><div class="row"><strong data-t="watch"></strong><div class="langs video-langs"><button id="movieTr" type="button" lang="tr" aria-pressed="true">Türkçe</button><span>/</span><button id="movieEn" type="button" lang="en" aria-pressed="false">English</button></div><button class="close">×</button></div><video id="player" controls playsinline preload="none"></video></dialog>
+<dialog id="drawer"><div class="row"><h2 data-t="inbox"></h2><button class="close">×</button></div><div id="filters"><button data-t="all"></button><button data-t="open"></button><button data-t="done"></button></div><div id="list"></div></dialog>
+<dialog id="info"><div class="row"><h2 data-t="about"></h2><button class="close">×</button></div><div id="guide"></div><div class="row"><span id="connection"></span><a href="/licenses.txt" data-t="licenses"></a></div></dialog>
+</body></html>

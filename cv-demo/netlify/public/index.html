@@ -45,6 +45,10 @@ ZeroNote</div>
 </div>
 </div>
 <p class="privacy" id="privacy" data-t="privacy"></p>
+<div class="videos" aria-label="Demo videos">
+<button id="watchTr" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg><span>Türkçe Demo Videosu</span></button>
+<button id="watchEn" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg><span>English Walkthrough</span></button>
+</div>
 </main>
 <footer><button id="motion"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><span></span></button><button id="help" data-t="about"></button><button id="reset"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg><span data-t="reset"></span></button></footer>
 <dialog id="quick"><div class="row"><b>ZeroNote <span data-t="quick"></span></b><button class="close">×</button></div>
@@ -52,7 +56,7 @@ ZeroNote</div>
 <div id="quickClock" aria-live="polite"></div>
 <div class="row actions"><button id="quickSave"><span data-t="raw"></span><kbd>Enter</kbd></button><button id="quickRun" class="primary" data-t="run"></button></div>
 <p class="meta" data-t="simulation"></p></dialog>
-<dialog id="movie"><div class="row"><strong data-t="watch"></strong><button class="close">×</button></div><video id="player" controls playsinline preload="none"></video></dialog>
+<dialog id="movie"><div class="row"><strong data-t="watch"></strong><div class="langs video-langs"><button id="movieTr" type="button" lang="tr" aria-pressed="true">Türkçe</button><span>/</span><button id="movieEn" type="button" lang="en" aria-pressed="false">English</button></div><button class="close">×</button></div><video id="player" controls playsinline preload="none"></video></dialog>
 <dialog id="drawer"><div class="row"><h2 data-t="inbox"></h2><button class="close">×</button></div><div id="filters"><button data-t="all"></button><button data-t="open"></button><button data-t="done"></button></div><div id="list"></div></dialog>
 <dialog id="info"><div class="row"><h2 data-t="about"></h2><button class="close">×</button></div><div id="guide"></div><div class="row"><span id="connection"></span><a href="/licenses.txt" data-t="licenses"></a></div></dialog>
 </body></html>
