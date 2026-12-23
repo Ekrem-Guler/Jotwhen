@@ -9,17 +9,15 @@ import { ensureDbReady } from "@/db";
 import { notes } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
 import { processAndEnrichNote, transcribeVoiceNote } from "@/lib/ai-agent";
-import { checkRateLimit, SECURITY_LIMITS } from "@/lib/rate-limit";
+import { checkRateLimit, clientAddress, SECURITY_LIMITS } from "@/lib/rate-limit";
 import { serializeNote } from "@/lib/serializers";
 
 export async function POST(request: Request) {
-  if (!(await isAuthenticated())) {
+  if (!(await isAuthenticated(request))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "owner";
-  const rl = checkRateLimit(`notes:${ip}`);
+  const rl = checkRateLimit(`notes:${clientAddress(request)}`);
   if (!rl.allowed) {
     return NextResponse.json(
       {

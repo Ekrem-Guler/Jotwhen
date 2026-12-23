@@ -6,12 +6,10 @@ import {
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/auth";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, clientAddress } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const rl = checkRateLimit(`auth:${ip}`);
+  const rl = checkRateLimit(`auth:${clientAddress(request)}`);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: `Too many attempts. Please wait ${rl.retryAfterSeconds}s.` },

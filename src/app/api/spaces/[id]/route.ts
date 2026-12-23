@@ -5,10 +5,10 @@ import { notes, spaces } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAuthenticated())) {
+  if (!(await isAuthenticated(request))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
@@ -28,11 +28,12 @@ export async function DELETE(
   }
 
   // Safely relocate notes to "ideas" so zero data is lost
-  await db
-    .update(notes)
-    .set({ spaceId: "ideas", updatedAt: Date.now() })
-    .where(eq(notes.spaceId, id));
-
-  await db.delete(spaces).where(eq(spaces.id, id));
+  await db.transaction(async tx => {
+    await tx
+      .update(notes)
+      .set({ spaceId: "ideas", updatedAt: Date.now() })
+      .where(eq(notes.spaceId, id));
+    await tx.delete(spaces).where(eq(spaces.id, id));
+  });
   return NextResponse.json({ ok: true });
 }

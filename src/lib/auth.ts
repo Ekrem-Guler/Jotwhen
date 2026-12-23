@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { isCrossSiteWrite } from "./cors";
 
 export const SESSION_COOKIE_NAME = "zf_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
@@ -27,7 +28,9 @@ export function verifyPassword(input: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+// Route handlers must pass their request so cross-site writes are refused.
 export async function isAuthenticated(request?: Request): Promise<boolean> {
+  if (request && isCrossSiteWrite(request)) return false;
   if (!isPasswordProtectionEnabled()) {
     return true;
   }

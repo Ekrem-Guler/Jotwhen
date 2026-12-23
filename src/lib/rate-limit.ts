@@ -13,6 +13,13 @@ interface Bucket {
 
 const buckets = new Map<string, Bucket>();
 
+// Only the hosting platform can vouch for this header. A direct client can
+// invent a new address for every request, so local requests share one bucket.
+export function clientAddress(request: Request): string {
+  const forwarded = process.env.VERCEL && request.headers.get("x-forwarded-for");
+  return (forwarded && forwarded.split(",")[0]?.trim()) || "local";
+}
+
 export function checkRateLimit(identifier: string): {
   allowed: boolean;
   retryAfterSeconds: number;

@@ -8,7 +8,7 @@ import { notes } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
 import { handleCorsPreflight, withCors } from "@/lib/cors";
 import { processAndEnrichNote } from "@/lib/ai-agent";
-import { checkRateLimit, SECURITY_LIMITS } from "@/lib/rate-limit";
+import { checkRateLimit, clientAddress, SECURITY_LIMITS } from "@/lib/rate-limit";
 import { parseReminder, switchPeriod } from "@/lib/reminder-parser";
 import { serializeNote } from "@/lib/serializers";
 
@@ -24,9 +24,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "owner";
-  const rl = checkRateLimit(`notes:${ip}`);
+  const rl = checkRateLimit(`notes:${clientAddress(request)}`);
   if (!rl.allowed) {
     return withCors(
       request,
@@ -93,8 +91,9 @@ export async function POST(request: Request) {
           body.remindInMinutes > 0
         ? now + Math.round(body.remindInMinutes * 60_000)
         : null;
+  // Read the text at the time the preview used, even when the device clock runs ahead.
   const reference=body.previewTime && Number.isSafeInteger(body.previewTime) && body.previewTime>0 &&
-    body.previewTime<=now+60000 ? body.previewTime : now;
+    body.previewTime<=now+86400000 ? body.previewTime : now;
   let parsed = manual || body.disableReminder ? null : parseReminder(trimmed, reference, body.timeZone);
   if (parsed && body.switchPeriod===true) parsed=switchPeriod(parsed,reference,body.timeZone);
   if (!manual && !body.disableReminder && (body.switchPeriod || body.previewAt!==undefined) &&

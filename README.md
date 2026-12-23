@@ -15,7 +15,7 @@ A minimalist, zero-friction AI note-taking and research PWA. Capture hasty singl
 
 ## Quick Start (Local)
 
-Install Node.js 22+ with npm. From the project folder, run **npm run setup**. On macOS you can launch ZeroNote.command, or ZeroNote.cmd on Windows. The first run installs dependencies, builds the app and starts a loopback-only server. Open http://localhost:3000 and keep the terminal open. Later runs reuse the build. Run npm run build after updating the source. For development use npm run dev in a separate checkout.
+Install Node.js 22+ with npm. From the project folder, run **npm run setup**. On macOS you can launch ZeroNote.command, or ZeroNote.cmd on Windows. The first run installs dependencies, builds the app and starts a loopback-only server. Open http://localhost:3000 and keep the terminal open. Later runs reuse the build. Run npm run build after updating the source. For development use npm run dev in a separate checkout. Both npm run dev and npm start listen only on this computer.
 
 - **npm run doctor** checks dependencies, build, local API, installed assistants and Linux desktop support without changing configuration.
 - **npm run setup -- --mcp** registers ZeroNote with installed Claude Code, Codex and Antigravity clients. Existing registrations are skipped. Review project access in Settings → Integrations first. Restart clients after setup. See the MCP section for password-protected servers and read-only access.
@@ -52,7 +52,7 @@ For questions and digests, select a subscription or use your own provider key in
 
 Open **Backup & restore** in the sidebar. Download a private JSON copy of projects, spaces, notes, comments, reviews, legacy sprints and AI usage. Settings, keys, Trash and unsynced captures are excluded. Choose a version 1 or 2 file and confirm **Restore missing records**. Existing IDs are skipped. Imported reminders can fire immediately. Interrupted analyses require manual retry.
 
-While the server is unreachable, the web composer stores text and voice locally in IndexedDB. After one connected visit on localhost or HTTPS with service workers enabled, reopening the app offline offers text capture to General in Raw Only mode. Reopen the same browser and origin while connected and signed in to sync. Avoid clearing site data before sync. Alt+N queues text in ~/.local/share/zeronote/outbox for the desktop notifier. These queues are local and unencrypted. The extension needs a connection. Reminders are relative to capture time and can only fire after sync. Missing projects fall back to General.
+While the server is unreachable, the web composer stores text and voice locally in IndexedDB. After one connected visit on localhost or HTTPS with service workers enabled, reopening the app offline offers text capture to General in Raw Only mode. Reopen the same browser and origin while connected and signed in to sync. Avoid clearing site data before sync. Alt+N queues text in ~/.local/share/zeronote/outbox for the desktop notifier. If the server refuses a queued note, the notifier shows a warning, keeps the text there as a .rejected file and continues with the next one. These queues are local and unencrypted. The extension needs a connection. Reminders are relative to capture time and can only fire after sync. Missing projects fall back to General.
 
 **Context & AI → AI usage history** lists successful analyses, transcriptions and reviews with estimated costs. Cached answers and local capture do not add events. Legacy records reflect surviving note totals. These estimates can differ from invoices, especially for retries or incomplete responses. Deleting a note keeps the usage ledger.
 
@@ -96,7 +96,7 @@ A named weekday means the upcoming day. **Next Friday** means Friday of the next
 
 The desktop notifier must be running and connected to the same server. It checks every 15 seconds. After downtime it sends one overdue alert and advances to the next future occurrence. **Complete** applies to one occurrence. Use **Stop repeating** in the note menu to clear the schedule. A new manual reminder also replaces the series.
 
-The parser handles common expressions, not every possible sentence. Check the preview, especially for date ranges and multiple time expressions. Turkish examples include **yarım saat sonra**, **her pazartesi saat 9**, and **her akşam 7de**.
+The parser handles common expressions, not every possible sentence. Check the preview, especially for date ranges and multiple time expressions. Turkish examples include **yarım saat sonra**, **on beş dakika sonra**, **akşam saat 8'de**, **25 aralık'ta**, **haftaya cuma**, **her pazartesi saat 9**, and **iki haftada bir pazartesi**. The abbreviations **sat** and **sun** count as weekdays only next to other scheduling words, because they are also Turkish verbs.
 
 ## Subscription mode and local MCP
 

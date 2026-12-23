@@ -20,6 +20,20 @@ export function getExtensionCorsHeaders(
   };
 }
 
+// Browsers send Origin with every cross-site write, including the "simple"
+// requests that skip a CORS preflight. Native clients send no Origin.
+export function isCrossSiteWrite(request: Request): boolean {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return false;
+  const origin = request.headers.get("origin");
+  if (!origin || getExtensionCorsHeaders(request)["Access-Control-Allow-Origin"]) return false;
+  try {
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
+    return new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
+}
+
 export function withCors(
   request: Request,
   response: NextResponse

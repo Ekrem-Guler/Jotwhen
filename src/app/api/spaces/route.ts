@@ -7,7 +7,7 @@ import { isAuthenticated } from "@/lib/auth";
 import { serializeSpace } from "@/lib/serializers";
 
 export async function POST(request: Request) {
-  if (!(await isAuthenticated())) {
+  if (!(await isAuthenticated(request))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 

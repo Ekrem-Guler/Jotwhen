@@ -24,26 +24,34 @@ import {
   OPENAI_MODEL, GROQ_BASE_URL, GROQ_FALLBACK_MODELS, HF_ROUTER_BASE_URL,
 } from "./providers";
 
-const StructuredNoteSchema = z.object({
+// Models often overshoot a length limit. Shorten the answer instead of losing it;
+// the limit stays in the JSON schema as guidance.
+function short(max: number) {
+  return z.string().overwrite(text => {
+    if (text.length <= max) return text;
+    const cut = text.slice(0, max - 1).trimEnd();
+    // Drop a bold marker whose closing pair was cut off.
+    const last = cut.lastIndexOf("**");
+    return (cut.split("**").length % 2 ? cut : cut.slice(0, last) + cut.slice(last + 2)) + "…";
+  }).meta({ maxLength: max });
+}
+const upTo = (max: number, length: number) =>
+  z.array(short(length)).overwrite(items => items.slice(0, max)).meta({ maxItems: max });
+
+export const StructuredNoteSchema = z.object({
   spaceId: z
     .string()
     .describe("Exact ID of the best matching space from the available spaces."),
   intentKind: z
     .enum(["task", "resource", "idea"])
     .describe("Primary intent of the input: task, tool/resource, or idea/note."),
-  title: z
-    .string()
-    .max(80)
+  title: short(80)
     .describe("Crisp, concise, scannable title in the target response language (max 80 characters)."),
-  summary: z
-    .string()
-    .max(240)
+  summary: short(240)
     .describe(
       "Concise 1-2 sentence summary in the target response language (max 240 chars). Wrap the 1-2 most critical key phrases (e.g. what a tool fundamentally is: '**personal note-taking app**' / '**kişisel not alma uygulamasıdır**') in **bold**. Never write conversational replies or code blocks."
     ),
-  subtasks: z
-    .array(z.string().max(90))
-    .max(5)
+  subtasks: upTo(5, 90)
     .describe(
       "If intentKind is task, up to 4 actionable subtasks in the target response language; otherwise empty array []."
     ),
@@ -63,9 +71,7 @@ const StructuredNoteSchema = z.object({
     .enum(["low", "medium", "high"])
     .nullable()
     .describe("Estimated priority if it is a task; otherwise null."),
-  categoryTag: z
-    .string()
-    .max(32)
+  categoryTag: short(32)
     .nullable()
     .describe(
       "Short category tag if tool/resource (e.g. 'SEO & Analytics', 'Database', 'Design'); otherwise null."
@@ -74,30 +80,20 @@ const StructuredNoteSchema = z.object({
     .string()
     .nullable()
     .describe("Known official website URL (https://...) or URL from the note; otherwise null."),
-  pricingHint: z
-    .string()
-    .max(45)
+  pricingHint: short(45)
     .nullable()
     .describe("Brief pricing model if tool (e.g. 'Freemium / Paid', 'Open Source'); otherwise null."),
-  projectUseCase: z
-    .string()
-    .max(160)
+  projectUseCase: short(160)
     .nullable()
     .describe(
       "If tool/resource, 1 concise English sentence on how the user can apply it to their project context; otherwise null."
     ),
-  nextStep: z
-    .string()
-    .max(120)
+  nextStep: short(120)
     .nullable()
     .describe("If idea, one small concrete first step to validate it; otherwise null."),
-  tags: z
-    .array(z.string().max(24))
-    .max(3)
+  tags: upTo(3, 24)
     .describe("Up to 3 short lowercase keywords without #."),
-  suggestedNewSpace: z
-    .string()
-    .max(28)
+  suggestedNewSpace: short(28)
     .nullable()
     .describe(
       "ONLY if the note fits NONE of the existing spaces, suggest a short new space name (e.g. 'Finance', 'Health'); if it fits any existing space, MUST be null."
@@ -388,6 +384,9 @@ export async function processAndEnrichNote(
       if (!current || current.status !== "processing") return;
       const merged = mergeAnalysis(current, values, reprocess);
       if (current.spaceId !== noteRows[0]?.spaceId) merged.spaceId = current.spaceId;
+      // The chosen space may have been deleted while the model was working.
+      if (merged.spaceId && !(await tx.select({ id: schemaModule.spaces.id }).from(schemaModule.spaces)
+        .where(eq(schemaModule.spaces.id, merged.spaceId))).length) merged.spaceId = current.spaceId;
       await tx.update(notes).set(merged).where(eq(notes.id, noteId));
     });
   }

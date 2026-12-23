@@ -58,10 +58,13 @@ export async function POST(request: Request) {
   const projectIds = new Set(b.projects.map(p => p.id));
   const spaceIds = new Set(b.spaces.map(s => s.id));
   const parents = new Map(b.notes.map(n => [n.id,n]));
-  if (b.savedReviews.some(r => !projectIds.has(r.projectId))) return invalid();
+  // A project or space can disappear while a note is being saved. Move those
+  // records to the defaults, as Trash does, instead of refusing the backup.
+  for (const row of [...b.notes, ...b.savedReviews])
+    if (!projectIds.has(row.projectId)) row.projectId = "default";
+  for (const n of b.notes) if (!spaceIds.has(n.spaceId)) n.spaceId = "ideas";
   try {
     for (const n of b.notes) {
-      if (!projectIds.has(n.projectId) || !spaceIds.has(n.spaceId)) return invalid();
       const meta = metadata.parse(JSON.parse(n.metadataJson));
       if (meta.repeat && !Number.isFinite(nextOccurrence(meta.repeat, n.remindAt ?? Date.now()))) return invalid();
       if (n.parentId && parents.get(n.parentId)?.projectId !== n.projectId) n.parentId = null;

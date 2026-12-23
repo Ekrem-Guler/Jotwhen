@@ -7,7 +7,7 @@ import { localTime, completeOccurrence } from "@/lib/recurrence";
 import { after, NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
-import { notes, projects, trash, type BoardStage, type NoteMetadata } from "@/db/schema";
+import { notes, projects, spaces, trash, type BoardStage, type NoteMetadata } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
 import { processAndEnrichNote } from "@/lib/ai-agent";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -148,6 +148,10 @@ export async function PATCH(
     return NextResponse.json({ moved }, { status: moved ? 200 : 409 });
   }
 
+  if (body.spaceId && body.spaceId !== row.spaceId &&
+    !(await db.select({ id: spaces.id }).from(spaces).where(eq(spaces.id, body.spaceId))).length)
+    return NextResponse.json({ error: "Space not found." }, { status: 400 });
+
   let meta: NoteMetadata = {};
   try {
     meta = JSON.parse(row.metadataJson || "{}") as NoteMetadata;
@@ -236,10 +240,10 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAuthenticated())) {
+  if (!(await isAuthenticated(request))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 

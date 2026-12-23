@@ -8,7 +8,7 @@ import { decryptSecret, encryptSecret, maskApiKey } from "@/lib/crypto";
 import type { ClientSettings } from "@/lib/serializers";
 
 export async function PUT(request: Request) {
-  if (!(await isAuthenticated())) {
+  if (!(await isAuthenticated(request))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
