@@ -137,12 +137,23 @@ def check_due_reminders():
         subprocess.Popen([sys.executable, str(Path(__file__).with_name("zeronote-wave.py"))])
 
 
+def report_rejected(path):
+    text = json.loads(path.read_text()).get("text", "")
+    subprocess.run(
+        ["notify-send", "-a", "ZeroNote", "-u", "critical", "-i", "dialog-warning", "--",
+         "ZeroNote — Offline note was not accepted", f"{escape(text[:200])}\n\nKept in {escape(str(path))}"],
+        check=True, timeout=6,
+    )
+
+
 def poll():
     from zeronote_outbox import sync
     while True:
         try:
             check_due_reminders()
-            sync(SERVER_URL, APP_PASSWORD)
+            rejected = sync(SERVER_URL, APP_PASSWORD)
+            if rejected:
+                report_rejected(rejected)
         except Exception as exc:
             print("Reminder poll failed:", type(exc).__name__, file=sys.stderr)
         time.sleep(POLL_INTERVAL_SECONDS)

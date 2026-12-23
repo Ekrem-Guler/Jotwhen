@@ -27,7 +27,7 @@ export function OfflineQueue({refresh}:{refresh:()=>Promise<void>}) {
           const data = await res.json().catch(()=>null);
           if (!res.ok || data?.note?.id !== item.id) {
             setMessage(data?.error || "Sync paused. Will retry.");
-            if ([400,413,422].includes(res.status)) {
+            if ([400,409,413,422].includes(res.status)) {
               await blockPending(item,data?.error || "Manual retry required.");
               setBlocked(item.id);
               continue;

@@ -152,6 +152,15 @@ combobox button:hover {
 """
 
 
+def is_capture_window(pid):
+    """A stale PID file can name an unrelated process that reused the number."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return any(os.path.basename(arg) == b"zeronote-capture.py" for arg in f.read().split(b"\0"))
+    except OSError:
+        return False
+
+
 def toggle_single_instance():
     """If an existing capture window is open, close it and exit (true toggle)."""
     os.makedirs(os.path.dirname(PID_PATH), exist_ok=True)
@@ -159,7 +168,7 @@ def toggle_single_instance():
         try:
             with open(PID_PATH, "r", encoding="utf-8") as f:
                 old_pid = int(f.read().strip())
-            if old_pid != os.getpid():
+            if old_pid != os.getpid() and is_capture_window(old_pid):
                 os.kill(old_pid, signal.SIGTERM)
                 try:
                     os.remove(PID_PATH)

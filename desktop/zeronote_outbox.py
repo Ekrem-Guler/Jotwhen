@@ -3,7 +3,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import urllib.error
 import urllib.request
+
+# The server understood these captures and refused them; resending cannot help.
+REFUSED = (400, 409, 413, 422)
 
 
 def directory(server):
@@ -24,6 +28,7 @@ def enqueue(server, payload):
 
 
 def sync(server, password):
+    """Send the oldest capture. Returns its new path if the server refused it."""
     headers = {"Content-Type": "application/json"}
     if password:
         headers["x-zeronote-password"] = password
@@ -31,6 +36,13 @@ def sync(server, password):
     for path in sorted(directory(server).glob("*.json"))[:1]:
         body = path.read_bytes()
         request = urllib.request.Request(server + "/api/notes", data=body, headers=headers)
-        with urllib.request.urlopen(request, timeout=5) as response:
-            if json.load(response)["note"]["id"] == json.loads(body)["id"]:
-                path.unlink()
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                if json.load(response)["note"]["id"] == json.loads(body)["id"]:
+                    path.unlink()
+        except urllib.error.HTTPError as error:
+            if error.code not in REFUSED:
+                raise
+            # Keep the text on disk, but let the captures behind it through.
+            return path.replace(path.with_suffix(".rejected"))
+    return None
