@@ -1,9 +1,9 @@
-import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import type { notionConnection } from "@/db/schema";
 import type { ClientNote } from "./serializers";
+import { localKey } from "./crypto";
 import { notionMarkdown } from "./notion.mjs";
 
 export class NotionError extends Error {
@@ -16,14 +16,8 @@ export function notionKey() {
     return createHash("sha256").update("notion:"+process.env.ENCRYPTION_SECRET).digest();
   if (process.env.DATABASE_URL && !process.env.DATABASE_URL.startsWith("file:"))
     throw new NotionError("Configure ENCRYPTION_SECRET on your server before connecting.");
-  const dir = join(process.cwd(),"data");
-  const file = join(dir,"notion.key");
-  mkdirSync(dir,{recursive:true,mode:0o700});
-  try { writeFileSync(file,randomBytes(32),{flag:"wx",mode:0o600}); }
-  catch (err) { if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err; }
-  const key = readFileSync(file);
-  if (key.length!==32) throw new NotionError("Check the local Notion encryption key.");
-  return key;
+  try { return localKey(join(process.cwd(),"data","notion.key")); }
+  catch { throw new NotionError("Check the local Notion encryption key."); }
 }
 
 const uuid = /[a-f\d]{8}-?[a-f\d]{4}-?[a-f\d]{4}-?[a-f\d]{4}-?[a-f\d]{12}/i;

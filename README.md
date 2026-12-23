@@ -22,7 +22,7 @@ Install Node.js 22+ with npm. From the project folder, run **npm run setup**. On
 - **npm run setup -- --desktop** on Linux installs user services for web and reminders and a ZeroNote Capture application entry. Requires a systemd desktop session, /usr/bin/python3, PyGObject and GTK 3. Stop any foreground server first. Existing units are left intact. Assign the printed command to Alt+N in Keyboard Settings if desired. Keep the project in place.
 - **npm run setup -- --all** combines desktop and MCP installation. Windows and macOS use the browser app for capture. Native GTK shortcuts and notifications require Linux.
 
-The local database (data/local.db) and default project initialize automatically. AI is optional.
+The local database (data/local.db) and default project initialize automatically. AI is optional. Saved API keys are encrypted with ENCRYPTION_SECRET or, when it is empty, a random private data/encryption.key file. Keep a copy of that file separate from database copies. Without it the notes stay readable, but saved API keys must be entered again. Remote databases require ENCRYPTION_SECRET.
 
 ## Cloud Sync (Phone + Desktop PWA)
 

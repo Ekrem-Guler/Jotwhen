@@ -5,11 +5,11 @@ import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { eq, asc } from "drizzle-orm";
 import * as schema from "./schema";
 import { queueWrites } from "./write-queue";
-
-const DEFAULT_DB_URL = "file:./data/local.db";
+import { databaseUrl, DEFAULT_DB_URL } from "./location";
+import { upgradeSecret } from "@/lib/crypto";
 
 function resolveDbUrl(): string {
-  const url = process.env.DATABASE_URL?.trim() || DEFAULT_DB_URL;
+  const url = databaseUrl();
   if (url === DEFAULT_DB_URL) {
     const dataDir = path.join(process.cwd(), "data");
     if (!fs.existsSync(dataDir)) {
@@ -40,6 +40,20 @@ export function getDb(): LibSQLDatabase<typeof schema> {
     dbSingleton = drizzle(getDbClient(), { schema });
   }
   return dbSingleton;
+}
+
+// Move API keys saved by earlier versions, or restored from an old database
+// copy, to the current encryption key.
+async function upgradeStoredKeys(settings: typeof schema.appSettings.$inferSelect, db: LibSQLDatabase<typeof schema>, client: Client) {
+  const upgraded: Partial<typeof schema.appSettings.$inferInsert> = {};
+  for (const column of ["encryptedGeminiKey", "encryptedOpenaiKey", "encryptedHfKey", "encryptedGroqKey"] as const) {
+    const next = upgradeSecret(settings[column]);
+    if (next) upgraded[column] = next;
+  }
+  if (!Object.keys(upgraded).length) return;
+  await db.update(schema.appSettings).set(upgraded).where(eq(schema.appSettings.id, settings.id));
+  // SQLite leaves the replaced text in unused space until the file is rewritten.
+  if (databaseUrl().startsWith("file:")) await client.execute("VACUUM").catch(() => {});
 }
 
 const DEFAULT_SPACES: Array<typeof schema.spaces.$inferInsert> = [
@@ -386,6 +400,10 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
             updatedAt: Date.now(),
           })
           .onConflictDoNothing();
+      } else {
+        // Older keys stay readable, so a failure here can wait for the next start.
+        await upgradeStoredKeys(existingSettings[0], db, client).catch(() =>
+          console.error("Saved API keys were not re-encrypted. Check data/encryption.key."));
       }
     })().catch((err) => {
       initPromise = null;

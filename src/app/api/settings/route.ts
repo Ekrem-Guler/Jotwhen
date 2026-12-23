@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
 import { appSettings, type AILanguageMode, type AIProviderName } from "@/db/schema";
 import { isAuthenticated, isPasswordProtectionEnabled } from "@/lib/auth";
-import { decryptSecret, encryptSecret, maskApiKey } from "@/lib/crypto";
+import { canEncrypt, decryptSecret, encryptSecret, maskApiKey } from "@/lib/crypto";
 import type { ClientSettings } from "@/lib/serializers";
 
 export async function PUT(request: Request) {
@@ -44,6 +44,9 @@ export async function PUT(request: Request) {
   const nextEngine = body.engine ?? current?.engine ?? "api";
   if (nextEngine !== "api" && (nextEngine !== "claude" && nextEngine !== "codex" || !installedClients()[nextEngine]))
     return NextResponse.json({error:"Install the selected CLI first."},{status:400});
+
+  if ([body.geminiApiKey, body.openaiApiKey, body.hfApiKey, body.groqApiKey].some(key => key?.trim()) && !canEncrypt())
+    return NextResponse.json({error:"Set ENCRYPTION_SECRET or check data/encryption.key before saving an API key."},{status:400});
 
   let nextEncryptedGemini = current?.encryptedGeminiKey || "";
   if (body.clearGeminiKey) {
