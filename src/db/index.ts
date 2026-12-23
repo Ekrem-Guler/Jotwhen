@@ -4,6 +4,7 @@ import { createClient, type Client } from "@libsql/client";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { eq, asc } from "drizzle-orm";
 import * as schema from "./schema";
+import { queueWrites } from "./write-queue";
 
 const DEFAULT_DB_URL = "file:./data/local.db";
 
@@ -24,10 +25,12 @@ let initPromise: Promise<void> | null = null;
 
 export function getDbClient(): Client {
   if (!clientSingleton) {
-    clientSingleton = createClient({
-      url: resolveDbUrl(),
+    const url = resolveDbUrl();
+    const client = createClient({
+      url,
       authToken: process.env.DATABASE_AUTH_TOKEN?.trim() || undefined,
     });
+    clientSingleton = url.startsWith("file:") ? queueWrites(client) : client;
   }
   return clientSingleton;
 }
