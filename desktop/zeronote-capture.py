@@ -5,14 +5,19 @@ Single-instance Spotlight-style toggle bound to global Alt+N.
 """
 
 import atexit
+import uuid
+import time
+from zeronote_outbox import enqueue
 import json
 import os
+from pathlib import Path
 import re
 import signal
 import subprocess
 import sys
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
 
@@ -50,14 +55,14 @@ window {
     border-radius: 999px;
     border: none;
     background-image: none;
-    background-color: #f4f4f5;
+    background-color: #f3f2eb;
     color: #52525b;
     font-size: 13px;
     font-weight: 700;
 }
 .zn-close:hover {
-    background-color: #e4e4e7;
-    color: #18181b;
+    background-color: #dedfd7;
+    color: #173e35;
 }
 .zn-entry {
     font-size: 15px;
@@ -65,12 +70,12 @@ window {
     border-radius: 12px;
     border: 1px solid #d4d4d8;
     background-image: none;
-    background-color: #f8fafc;
-    color: #18181b;
-    caret-color: #18181b;
+    background-color: #fdfcf8;
+    color: #173e35;
+    caret-color: #173e35;
 }
 .zn-entry:focus {
-    border-color: #2563eb;
+    border-color: #225945;
     background-color: #ffffff;
 }
 .zn-custom-entry {
@@ -80,7 +85,7 @@ window {
     border: 1px solid #fbbf24;
     background-image: none;
     background-color: #fffbeb;
-    color: #18181b;
+    color: #173e35;
 }
 .zn-btn {
     font-size: 12px;
@@ -95,21 +100,21 @@ window {
     box-shadow: none;
 }
 .zn-btn:hover {
-    background-color: #f4f4f5;
+    background-color: #f3f2eb;
     border-color: #a1a1aa;
 }
 .zn-btn:disabled {
-    background-color: #f4f4f5;
+    background-color: #f3f2eb;
     color: #a1a1aa;
 }
 .zn-btn-active {
     background-image: none;
-    background-color: #2563eb;
-    border-color: #2563eb;
+    background-color: #225945;
+    border-color: #225945;
     color: #ffffff;
 }
 .zn-btn-active:hover {
-    background-color: #1d4ed8;
+    background-color: #173e35;
 }
 .zn-save {
     font-size: 12px;
@@ -118,13 +123,13 @@ window {
     border-radius: 999px;
     border: none;
     background-image: none;
-    background-color: #18181b;
+    background-color: #173e35;
     color: #ffffff;
     text-shadow: none;
     box-shadow: none;
 }
 .zn-save:hover {
-    background-color: #2563eb;
+    background-color: #225945;
 }
 combobox button {
     background-image: none;
@@ -138,7 +143,7 @@ combobox button {
     text-shadow: none;
 }
 combobox button:hover {
-    background-color: #f4f4f5;
+    background-color: #f3f2eb;
 }
 .zn-error {
     font-size: 11px;
@@ -301,10 +306,22 @@ class ZeroNoteCaptureWindow(Gtk.Window):
 
         # Compact header with Close (×) button
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        title_lbl = Gtk.Label(label="ZeroNote  •  Alt+N / Esc to close")
+        title_lbl = Gtk.Label(label="ZeroNote  •  F2 Tasks  ·  F3 Edit last")
         title_lbl.set_xalign(0)
         title_lbl.get_style_context().add_class("zn-title")
         header.pack_start(title_lbl, True, True, 0)
+
+        self.mode = Gtk.ComboBoxText()
+        for key, label in [("auto", "Auto"), ("raw", "Raw Only"), ("ai", "Always AI")]:
+            self.mode.append(key, label)
+        self.mode.set_active_id(self.state.get("mode", "auto"))
+        self.mode.set_tooltip_text("Auto skips tasks, reminders and up to 8 words. /ai, /raw or /task overrides once.")
+        self.mode.connect("changed", self.change_mode)
+        header.pack_start(self.mode, False, False, 0)
+        tasks_btn = Gtk.Button(label="✓  F2")
+        tasks_btn.set_tooltip_text("Complete a task")
+        tasks_btn.connect("clicked", self.open_tasks)
+        header.pack_start(tasks_btn, False, False, 0)
 
         close_btn = Gtk.Button(label="×")
         close_btn.set_tooltip_text("Close (Esc)")
@@ -316,10 +333,22 @@ class ZeroNoteCaptureWindow(Gtk.Window):
         # Input box
         self.entry = Gtk.Entry()
         self.entry.set_max_length(500)
-        self.entry.set_placeholder_text('Quick note... (e.g. "3 saat sonra hatırlat" — Enter to save)')
+        self.entry.set_placeholder_text('Quick note... (e.g. "every weekday at 9am" — F3 edits last)')
         self.entry.get_style_context().add_class("zn-entry")
         self.entry.connect("activate", self.on_submit)
         root.pack_start(self.entry, False, False, 0)
+
+        self.preview = None
+        self.preview_serial = 0
+        self.preview_bar = Gtk.Box(spacing=8)
+        self.preview_bar.set_no_show_all(True)
+        self.preview_label = Gtk.Label()
+        self.flip_button = Gtk.Button()
+        self.flip_button.connect("clicked", self.flip_preview)
+        self.preview_bar.pack_start(self.preview_label, False, False, 0)
+        self.preview_bar.pack_start(self.flip_button, False, False, 0)
+        root.pack_start(self.preview_bar, False, False, 0)
+        self.entry.connect("changed", self.queue_preview)
 
         # Optional custom reminder entry (hidden unless "Custom..." is selected)
         self.custom_remind_entry = Gtk.Entry()
@@ -357,7 +386,8 @@ class ZeroNoteCaptureWindow(Gtk.Window):
 
         # Reminder preset selector (including Custom...)
         self.remind_combo = Gtk.ComboBoxText()
-        self.remind_combo.append("", "Auto / None")
+        self.remind_combo.append("", "Auto reminder")
+        self.remind_combo.append("off", "No reminder")
         self.remind_combo.append("15", "🔔 15m")
         self.remind_combo.append("60", "🔔 1h")
         self.remind_combo.append("180", "🔔 3h")
@@ -382,7 +412,59 @@ class ZeroNoteCaptureWindow(Gtk.Window):
         self.update_reply_button()
         threading.Thread(target=self.refresh_bootstrap, daemon=True).start()
 
+    def queue_preview(self, *_):
+        self.preview_serial += 1
+        serial = self.preview_serial
+        self.preview = None
+        self.preview_bar.hide()
+        text = self.entry.get_text().strip()
+        # Never transmit unfinished drafts to a remote server.
+        if not text or self.remind_combo.get_active_id() or urllib.parse.urlparse(SERVER_URL).hostname not in ("localhost", "127.0.0.1", "::1"):
+            return
+        zone = os.getenv("TZ") or str(Path("/etc/localtime").resolve()).split("/zoneinfo/")[-1]
+
+        def finish(result):
+            if serial == self.preview_serial and result.get("at"):
+                self.preview = result
+                self.draw_preview()
+            return False
+
+        def load():
+            try:
+                req = urllib.request.Request(SERVER_URL + "/api/reminders/preview", headers=api_headers(),
+                    data=json.dumps({"text": text, "timeZone": zone}).encode())
+                with urllib.request.urlopen(req, timeout=2) as resp:
+                    GLib.idle_add(finish, json.load(resp))
+            except (OSError, ValueError):
+                pass
+
+        def start():
+            if serial == self.preview_serial:
+                threading.Thread(target=load, daemon=True).start()
+            return False
+        GLib.timeout_add(180, start)
+
+    def draw_preview(self):
+        result = self.preview
+        stamp = datetime.fromtimestamp(result["at"] / 1000)
+        self.preview_label.set_text(stamp.strftime("%a %d %b · %H:%M") + (" · ↻ " + result["label"] if result.get("label") else ""))
+        self.preview_label.show()
+        self.preview_bar.show()
+        self.flip_button.set_visible(bool(result.get("alternate")))
+        if result.get("alternate"):
+            other = datetime.fromtimestamp(result["alternate"] / 1000)
+            self.flip_button.set_label("Switch to " + other.strftime("%H:%M") + " · F4")
+
+    def flip_preview(self, *_):
+        result = self.preview
+        if result and result.get("alternate"):
+            result["at"], result["alternate"] = result["alternate"], result["at"]
+            result["flip"] = not result.get("flip")
+            self.draw_preview()
+            self.entry.grab_focus()
+
     def on_remind_changed(self, combo):
+        self.queue_preview()
         if combo.get_active_id() == "custom":
             self.custom_remind_entry.show()
             self.custom_remind_entry.grab_focus()
@@ -411,7 +493,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
             self.reply_to_last = False
             self.reply_btn.set_sensitive(False)
             ctx.remove_class("zn-btn-active")
-            self.entry.set_placeholder_text('Quick note... (e.g. "3 saat sonra hatırlat" — Enter to save)')
+            self.entry.set_placeholder_text('Quick note... (e.g. "every weekday at 9am" — F3 edits last)')
             return
 
         self.reply_btn.set_sensitive(True)
@@ -423,7 +505,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
         else:
             ctx.remove_class("zn-btn-active")
             self.reply_btn.set_label("↳ Last")
-            self.entry.set_placeholder_text('Quick note... (e.g. "3 saat sonra hatırlat" — Enter to save)')
+            self.entry.set_placeholder_text('Quick note... (e.g. "every weekday at 9am" — F3 edits last)')
 
     def on_project_changed(self, _combo):
         self.reply_to_last = False
@@ -435,7 +517,210 @@ class ZeroNoteCaptureWindow(Gtk.Window):
         self.update_reply_button()
         self.entry.grab_focus()
 
+    def change_mode(self, combo):
+        self.state["mode"] = combo.get_active_id()
+        save_state(self.state)
+        self.entry.grab_focus()
+
+    def open_tasks(self, *_):
+        if self.submitting:
+            return
+        dialog = Gtk.Dialog(title="Complete task", transient_for=self, modal=True)
+        dialog.set_default_size(490, -1)
+        dialog.set_keep_above(True)
+        box = dialog.get_content_area()
+        box.set_border_width(12)
+        box.set_spacing(8)
+        search = Gtk.Entry()
+        search.set_placeholder_text("Search tasks · ↑ ↓ Select · Enter Complete · Esc Cancel")
+        search.get_style_context().add_class("zn-entry")
+        selected = Gtk.Label(label="Loading…")
+        selected.set_max_width_chars(52)
+        selected.set_line_wrap(True)
+        box.add(search)
+        box.add(selected)
+        tasks = []
+        matches = []
+        index = 0
+        active = True
+        pending = False
+
+        def display():
+            if matches:
+                item = matches[index]
+                selected.set_text(f"{index+1}/{len(matches)}   {item['project']}  ·  {item['title']}")
+            else:
+                selected.set_text("No matching tasks")
+
+        def update(*_):
+            nonlocal index
+            index = 0
+            query = search.get_text().strip().casefold()
+            matches[:] = [n for n in tasks if query in
+                          f"{n['title']} {n['raw']} {n['project']}".casefold()]
+            display()
+
+        def key(_entry, event):
+            nonlocal index
+            if event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down) and matches:
+                index = (index + (1 if event.keyval == Gdk.KEY_Down else -1)) % len(matches)
+                display()
+                return True
+            return False
+
+        def finish(result, item):
+            nonlocal pending
+            if not active:
+                return False
+            pending = False
+            if result is None:
+                selected.set_text("Request failed. Please retry.")
+            elif item:
+                notify("ZeroNote · Completed", item["title"][:100])
+                dialog.response(Gtk.ResponseType.OK)
+            else:
+                tasks.extend(result["tasks"])
+                update()
+            return False
+
+        def request(item=None):
+            try:
+                body = json.dumps({"id": item["id"], **({"remindAt": item["occurrence"]} if item.get("occurrence") else {})}).encode() if item else None
+                req = urllib.request.Request(f"{SERVER_URL}/api/tasks", data=body, headers=api_headers())
+                with urllib.request.urlopen(req, timeout=5) as response:
+                    result = json.load(response)
+            except (OSError, ValueError):
+                result = None
+            GLib.idle_add(finish, result, item)
+
+        def complete(*_):
+            nonlocal pending
+            if matches and not pending:
+                pending = True
+                threading.Thread(target=request, args=(matches[index],), daemon=True).start()
+
+        search.connect("key-press-event", key)
+        search.connect("changed", update)
+        search.connect("activate", complete)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        button = Gtk.Button(label="✓ Complete")
+        button.connect("clicked", complete)
+        box.add(button)
+        dialog.show_all()
+        search.grab_focus()
+        threading.Thread(target=request, daemon=True).start()
+        response = dialog.run()
+        active = False
+        dialog.destroy()
+        if response == Gtk.ResponseType.OK and not self.entry.get_text():
+            Gtk.main_quit()
+        else:
+            self.entry.grab_focus()
+
+    def edit_latest(self):
+        project = self.project_combo.get_active_id() or "default"
+        dialog = Gtk.Dialog(title="Edit last note", transient_for=self, modal=True)
+        dialog.set_default_size(460, 180)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        save = dialog.add_button("Save changes", Gtk.ResponseType.OK)
+        save.set_sensitive(False)
+        box = dialog.get_content_area()
+        box.set_border_width(12)
+        box.set_spacing(8)
+        info = Gtk.Label(label="Loading latest note…")
+        text = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        date = Gtk.Entry(placeholder_text="YYYY-MM-DD HH:MM · blank removes reminder")
+        box.pack_start(info, False, False, 0)
+        box.pack_start(text, True, True, 0)
+        box.pack_start(date, False, False, 0)
+        state = {}
+
+        def loaded(note):
+            if state.get("closed"):
+                return False
+            if not note or note.get("status") == "processing":
+                info.set_text("No editable note yet. Try again later.")
+                return False
+            state["note"] = note
+            info.set_text("Original text · reminder in local time" + (" · ↻ next only" if note.get("metadata", {}).get("repeat") else ""))
+            text.get_buffer().set_text(note["rawText"])
+            state["date"] = datetime.fromtimestamp(note["remindAt"]/1000).strftime("%Y-%m-%d %H:%M") if note.get("remindAt") else ""
+            date.set_text(state["date"])
+            save.set_sensitive(True)
+            text.grab_focus()
+            return False
+
+        def finish(message):
+            if not state.get("closed"):
+                if message:
+                    info.set_text(message)
+                    save.set_sensitive(True)
+                    text.set_sensitive(True)
+                    date.set_sensitive(True)
+                else:
+                    dialog.destroy()
+                    self.refresh_async()
+            return False
+
+        def request(payload=None):
+            try:
+                suffix = "/api/notes/" + state["note"]["id"] if payload else "/api/bootstrap"
+                req = urllib.request.Request(SERVER_URL + suffix, headers=api_headers(),
+                    method="PATCH" if payload else "GET", data=json.dumps(payload).encode() if payload else None)
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    result = json.load(resp)
+                if payload:
+                    GLib.idle_add(finish, "")
+                else:
+                    latest = max((n for n in result["notes"] if n["projectId"] == project), key=lambda n:n["createdAt"], default=None)
+                    GLib.idle_add(loaded, latest)
+            except (OSError, ValueError, KeyError):
+                if payload:
+                    GLib.idle_add(finish, "Save failed. Check the time or reopen for recent changes.")
+                else:
+                    GLib.idle_add(loaded, None)
+
+        def response(_, action):
+            if action != Gtk.ResponseType.OK:
+                dialog.destroy()
+                return
+            note = state["note"]
+            buf = text.get_buffer()
+            raw = buf.get_text(*buf.get_bounds(), True).strip()
+            if not raw:
+                info.set_text("Enter some text.")
+                return
+            payload = dict(action="edit", updatedAt=note["updatedAt"], rawText=raw, summary=note["summary"],
+                title=raw if note["title"] in ("", note["rawText"]) else note["title"])
+            value = date.get_text().strip()
+            if value != state["date"]:
+                try:
+                    payload["remindAt"] = int(datetime.strptime(value, "%Y-%m-%d %H:%M").timestamp()*1000) if value else None
+                except ValueError:
+                    info.set_text("Use YYYY-MM-DD HH:MM")
+                    return
+            for widget in (save, text, date):
+                widget.set_sensitive(False)
+            threading.Thread(target=request, args=(payload,), daemon=True).start()
+
+        dialog.connect("response", response)
+        dialog.connect("destroy", lambda *_: state.update(closed=True))
+        dialog.show_all()
+        threading.Thread(target=request, daemon=True).start()
+
+    def refresh_async(self):
+        threading.Thread(target=self.refresh_bootstrap, daemon=True).start()
+
     def on_key_press(self, _widget, event):
+        if event.keyval == Gdk.KEY_F3:
+            self.edit_latest()
+            return True
+        if event.keyval == Gdk.KEY_F4:
+            self.flip_preview()
+            return True
+        if event.keyval == Gdk.KEY_F2:
+            self.open_tasks()
+            return True
         if event.keyval == Gdk.KEY_Escape:
             Gtk.main_quit()
             return True
@@ -444,7 +729,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
     def refresh_bootstrap(self):
         try:
             req = urllib.request.Request(
-                f"{SERVER_URL}/api/bootstrap", headers=api_headers(), method="GET"
+                f"{SERVER_URL}/api/bootstrap?capture=desktop", headers=api_headers(), method="GET"
             )
             with urllib.request.urlopen(req, timeout=2.5) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -481,18 +766,30 @@ class ZeroNoteCaptureWindow(Gtk.Window):
 
         remind_preset = self.remind_combo.get_active_id() or ""
         payload = {
+            "id": str(uuid.uuid4()),
+            "capturedAt": int(time.time() * 1000),
             "text": text,
             "projectId": self.project_combo.get_active_id() or "default",
-            "useAi": True,
+            "mode": self.mode.get_active_id() or "auto",
+            "timeZone": os.getenv("TZ") or str(Path("/etc/localtime").resolve()).split("/zoneinfo/")[-1],
         }
 
+        if self.preview and not remind_preset:
+            if self.preview["at"] <= payload["capturedAt"]:
+                self.queue_preview()
+                self.show_error("Time expired. Check the new preview.")
+                return
+            payload.update(previewTime=self.preview["reference"], previewAt=self.preview["at"],
+                           switchPeriod=bool(self.preview.get("flip")))
         if self.reply_to_last:
             latest = self.get_latest_note_in_project()
             if latest:
                 payload["parentId"] = latest["id"]
 
         remind_label = ""
-        if remind_preset == "custom":
+        if remind_preset == "off":
+            payload["disableReminder"] = True
+        elif remind_preset == "custom":
             ts, label = parse_custom_reminder_input(self.custom_remind_entry.get_text())
             if not ts:
                 self.show_error('Invalid custom time. Try "20m", "3h", "18:30", or "tomorrow 10:00".')
@@ -539,11 +836,23 @@ class ZeroNoteCaptureWindow(Gtk.Window):
                 if not remind_label and saved_note.get("remindAt"):
                     dt = datetime.fromtimestamp(saved_note["remindAt"] / 1000)
                     remind_label = f" • Auto-reminder {dt.strftime('%H:%M')}"
+                repeat = saved_note.get("metadata", {}).get("repeat")
+                if repeat:
+                    remind_label += " · " + repeat["label"]
             save_state(self.state)
             kind_msg = "Comment saved" if payload.get("parentId") else "Note saved"
             notify(f"ZeroNote — {kind_msg}{remind_label}", text[:120])
             GLib.idle_add(Gtk.main_quit)
         except Exception as exc:
+            if isinstance(exc, OSError) and getattr(exc, "code", None) in (None, 502, 503, 504):
+                try:
+                    enqueue(SERVER_URL, payload)
+                except OSError as error:
+                    GLib.idle_add(self.show_error, f"Could not queue: {error}")
+                    return
+                notify("ZeroNote — Saved offline", "Will sync when connected. Reminders start after sync.")
+                GLib.idle_add(Gtk.main_quit)
+                return
             GLib.idle_add(self.show_error, f"Could not save: {exc}")
 
     def show_error(self, msg):
