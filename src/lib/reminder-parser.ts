@@ -17,21 +17,81 @@ const tr: Record<string,string> = {
   sekiz:"eight", dokuz:"nine", on:"ten",
 };
 
+const trNumbers: Record<string,number> = {
+  bir:1, iki:2, uc:3, dort:4, bes:5, alti:6, yedi:7, sekiz:8, dokuz:9, on:10, yirmi:20, otuz:30, kirk:40, elli:50,
+};
+const trOnes = "bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz";
+const trMonths = "ocak subat mart nisan mayis haziran temmuz agustos eylul ekim kasim aralik".split(" ");
+const trDays = "pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar";
+const trParts = "sabah|aksam|gece|ogleden sonra|oglen|ogleyin|ogle";
+// "sürüm 4'te" and "sayfa 12'de" are places, not clock times.
+const trLabels = "surum|versiyon|version|iphone|ipad|ios|android|windows|pixel|galaxy|playstation|python|node|next|react|" +
+  "bolum|sayfa|madde|adim|asama|faz|phase|kat|oda|salon|sezon|seviye|level|sprint|hafta|unite|soru|tablo|sekil|peron|kapi|no|numara|model|v";
+const trSum = (tens?: string, ones?: string) => (tens ? trNumbers[tens] : 0) + (ones ? trNumbers[ones] : 0);
+
+// "sat" and "sun" are also English words and the Turkish verbs for "sell" and
+// "present", so read them as weekdays only next to other scheduling words.
+function weekendDay(word: string, day: string, index: number, s: string) {
+  const before = s.slice(0,index);
+  const after = s.slice(index+word.length);
+  const scheduled = /\b(?:on|this|next|last|first|second|third|fourth|\d(?:st|nd|rd|th)|every|each|other|by|until|before|starting|week|remind me|notify me) $/.test(before)
+    || /\b(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:days?)?(?:,? (?:(?:and|to|through|or) )?|\s?[-–&/]\s?)$/.test(before)
+    || /^(?:,? (?:(?:and|to|through|or) )?|\s?[-–&/]\s?)(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\b/.test(after)
+    || /^ (?:at (?:\d|noon|midnight)|\d{1,2}(?::\d\d)?\s?[ap]\.?m\b|(?:noon|morning|afternoon|evening|night)\b)/.test(after)
+    || (/^ \d{1,2}:\d\d(?!'?[dt][ae]\b)/.test(after) && !/[iu] $/.test(before));
+  return scheduled ? (day === "sat" ? "saturday" : "sunday") : word;
+}
+
+// Rewrite spelled-out numbers, dates and parts of the day while the Turkish
+// word order is intact; the shared rules below then read plain clock times.
+function normalizeTurkish(s: string) {
+  return s
+    .replace(new RegExp("\\b(?:(on|yirmi|otuz|kirk|elli) ?)?("+trOnes+")?(?= (?:bucuk|dk|sn|dakika|saniye|saat|gun|hafta|ay|yil))","g"),
+      (full,tens,ones) => tens || ones ? String(trSum(tens,ones)) : full)
+    .replace(/\b(?:(on|yirmi) ?)?(iki|uc|dort|bes|alti|yedi|sekiz|dokuz)(?:de|da|te|ta)\b(?! bir\b)/g,
+      (full,tens,ones) => trSum(tens,ones) < 24 ? trSum(tens,ones)+"'de" : full)
+    .replace(/\b(on|yirmi) ?birde\b/g,(_,tens) => trSum(tens,"bir")+"'de").replace(/\byirmide\b/g,"20'de")
+    // Alone, "onda" means "on it" and "birde" is a misspelt "also".
+    .replace(new RegExp("(?<=\\b(?:saat|gun|yarin|bugun|"+trParts+"|"+trDays+")(?:i|si)? )(onda|birde)\\b","g"),
+      (_,n) => n === "onda" ? "10'da" : "1'de")
+    .replace(/\b(\d{1,2}) bucuk(?:ta|da)\b/g,"$1:30'da")
+    .replace(/\byarim saat(?: sonra|e)\b/g,"in 30 minutes")
+    .replace(/\b(\d{1,3})(?: bucuk|[.,]5) saat(?: sonra|'?e)\b/g,(_,h) => "in "+(+h*60+30)+" minutes")
+    .replace(/\b(\d{1,3}) saat (\d{1,3}) (?:dk|dakika)(?: sonra|'?ya)\b/g,(_,h,m) => "in "+(+h*60 + +m)+" minutes")
+    .replace(new RegExp("\\b(\\d{1,2}) ?("+trMonths.join("|")+")(?:'?(?:da|de|ta|te|ya|ye|a|e|i|u))?(?: (\\d{4})(?:'?(?:da|de|ta|te))?)?\\b","g"),
+      (full,day,month,year) => +day >= 1 && +day <= 31 ? months[trMonths.indexOf(month)]+" "+day+(year ? ", "+year : "") : full)
+    // Yesterday's time describes the past; keep any later time in the note.
+    .replace(new RegExp("\\bdun (?:(?:"+trParts+") )?(?:saat )?(?:\\d{1,2}(?:[.:]\\d{2})?(?:'?(?:de|da|te|ta))?\\b)?","g")," ")
+    .replace(new RegExp("\\b(her |bu )?("+trParts+")(?:leyin|i|si)?,? (saat )?(\\d{1,2})(?:[.:](\\d{2}))?('?(?:de|da|te|ta)\\b)?(?![\\d.:,]*\\d)","g"),
+      (full,prefix,part,saat,h,m,suffix) => {
+        if ((!saat && !m && !suffix) || +h > 23) return full;
+        let hour = +h;
+        if (part === "gece" || (part === "aksam" && hour === 12)) hour = hour === 12 ? 0 : hour >= 6 && hour < 12 ? hour+12 : hour;
+        else if (part === "aksam" || part === "ogleden sonra") hour = hour < 12 ? hour+12 : hour;
+        else if (part.startsWith("ogle")) hour = hour <= 4 ? hour+12 : hour;
+        return (prefix === "her " ? "her gun " : "")+"at "+hour+":"+(m ?? "00");
+      })
+    .replace(/\bbu (sabah|aksam|gece|ogleden sonra)\b/g,(_,part) =>
+      ({sabah:"this morning",aksam:"this evening",gece:"tonight"} as Record<string,string>)[part] ?? "this afternoon");
+}
+
 function normalize(input: string) {
   let s = input.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replaceAll("ı","i")
     .replace(/[’']/g,"'").replace(/https?:\/\/\S+/g," ")
+    .replace(/\b(sat|sun)\b\.?/g,weekendDay)
+    .replace(/\b(look(?:s|ed|ing)?|star(?:e|es|ed|ing)|glanc(?:e|es|ed|ing)|laugh(?:s|ed|ing)?) at (?=\d+ (?!am\b|pm\b|today|tomorrow|tonight|on\b)[a-z])/g,"$1 ");
+  s = normalizeTurkish(s)
     .replace(/\b([01]?\d|2[0-3])\s+([0-5]\d)'?(?:da|ta|de|te)\b/g,"at $1:$2")
     .replace(/\b(\d+)\s*(dk|sn|dakika|saniye|saat|gun|hafta|ay|yil)(?:'?(?:ya|ye|a|e)|\s+sonra)\b/g," in $1 $2 ")
     .replace(/\b(\d+)\s*(dk|sn|dakika|saniye|saat|gun|hafta|ay|yil)(?:te|ta|de|da) bir\b/g,"every $1 $2")
     .replace(/\b(?:her )?hafta ici\b/g,"every weekday").replace(/\bher hafta sonu\b/g,"every weekend")
     .replace(/\b(?:her )?ayin (\d+)'?(?:inde|inda|sinde|sinda)\b/g,"every month on the $1")
-    .replace(/\bgelecek hafta\b/g,"next week").replace(/\bobur gun\b/g,"day after tomorrow")
+    .replace(/\b(?:gelecek hafta|haftaya)\b/g,"next week").replace(/\bobur gun\b/g,"day after tomorrow")
     .replace(/\bogleden sonra\b/g,"afternoon").replace(/\bgece yarisi\b/g,"midnight")
-    .replace(/\b(bir bucuk|yarim) saat sonra\b/g,(_,n) => n === "yarim" ? "in 30 minutes" : "in 90 minutes")
-    .replace(/\b(bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on) (saat|dakika|gun|hafta) sonra\b/g,"in $1 $2")
     .replace(/\bsaat (?=\d)/g,"at ")
-    .replace(/\b(\d{1,2})(?:[.:](\d{2}))?'?(?:de|da|te|ta)\b/g,(_,h,m) => "at "+h+":"+(m || "00"))
-    .replace(/\b(iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on)(?:de|da|te|ta)\b/g,(_,n) => "at "+numbers.indexOf(tr[n]))
+    // Skip decimals ("3.5'te"), percentages and fractions ("5'te 3'ü", "10'da biri").
+    .replace(new RegExp("(?<!\\b(?:"+trLabels+") )(?<![\\d.,:%])\\b(\\d{1,2})(?:[.:](\\d{2}))?'?(?:de|da|te|ta)\\b(?! (?:\\d+'|biri\\b))","g"),
+      (full,h,m) => +h > 23 ? full : "at "+h+":"+(m || "00"))
     .replace(/\b[a-z]+\b/g,w => w === "on" ? w : tr[w] ?? w)
     .replace(/\b(twenty|thirty|forty|fifty)(?:[ -](one|two|three|four|five|six|seven|eight|nine))?(?= (?:minutes?|seconds?|hours?|days?))/g,
       (_,t,u) => String(({twenty:20,thirty:30,forty:40,fifty:50} as Record<string,number>)[t] + (u ? numbers.indexOf(u) : 0)))
@@ -54,7 +114,7 @@ function normalize(input: string) {
     .replace(/\beach\b/g,"every").replace(/\bevery (?:work|business) ?days?\b/g,"every weekday")
     .replace(/\b(?:end of (?:the )?(?:work ?day|day)|eod|cob)\b/g,"at 5pm")
     .replace(/\b(?:tmrw|tmr|tmw)\b/g,"tomorrow")
-    .replace(/\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b\.?/g,(_,w) => weekdays.find(d => d.startsWith(w))!)
+    .replace(/\b(mon|tue|tues|wed|thu|thur|thurs|fri)\b\.?/g,(_,w) => weekdays.find(d => d.startsWith(w))!)
     .replace(new RegExp("\\b("+dayPattern+")s\\b","g"), "every $1")
     .replace(/\b(?:every )?monday (?:to|through|-) friday\b|\b(?:every )?monday[-–]friday\b/g,"every weekday")
     .replace(/\b(?:on )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?=,? (?:and )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)/g,"every $1")
@@ -288,7 +348,9 @@ function interpret(input: string, nowMs: number, zone?: string, nested = false):
     }
   }
   const dayOfWeek = s.match(new RegExp("\\b(?:(next|this) )?("+dayPattern+")\\b"));
-  if (dayOfWeek && (clock || cue || dayOfWeek[1] || /\bon |\bby /.test(s) || s.endsWith(dayOfWeek[0]))) {
+  const monthNames = months.map(m => m+"|"+m.slice(0,3)).join("|");
+  const dated = new RegExp("\\b(?:"+monthNames+")\\.? \\d{1,2}(?:st|nd|rd|th)?\\b|\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:"+monthNames+")\\b").test(s);
+  if (dayOfWeek && !dated && (clock || cue || dayOfWeek[1] || /\bon |\bby /.test(s) || s.endsWith(dayOfWeek[0]))) {
     const target = weekdays.indexOf(dayOfWeek[2])+1;
     let diff = (target - date.dayOfWeek + 7) % 7;
     if (dayOfWeek[1] === "next") diff = 7 + target - date.dayOfWeek;
