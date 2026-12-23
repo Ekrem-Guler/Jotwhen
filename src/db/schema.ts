@@ -1,3 +1,4 @@
+import type { RepeatRule } from "@/lib/recurrence";
 import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
 
 export type SpaceKind = "tasks" | "resources" | "ideas" | "custom";
@@ -14,7 +15,17 @@ export interface SubtaskItem {
   done: boolean;
 }
 
+export type ReviewState = "new" | "later" | "reviewed" | "archived";
+
 export interface NoteMetadata {
+  mergedFrom?: string[];
+  repeat?: RepeatRule;
+  reviewState?: ReviewState;
+  rawOnly?: boolean;
+  hideFromMcp?: boolean;
+  reviewAfter?: number;
+  manualSpace?: boolean;
+  manualReminder?: boolean;
   isCompleted?: boolean;
   showRawOnly?: boolean;
   promotedToSpace?: boolean;
@@ -95,6 +106,8 @@ export const notes = sqliteTable("notes", {
 export const appSettings = sqliteTable("app_settings", {
   id: text("id").primaryKey(), // 'owner' in Phase 1, userId in Phase 2
   userContext: text("user_context").notNull().default(""),
+  mcpHiddenProjects: text("mcp_hidden_projects", {mode:"json"}).$type<string[]>().notNull().default([]),
+  engine: text("engine").$type<"api" | "claude" | "codex">().notNull().default("api"),
   activeProvider: text("active_provider")
     .$type<AIProviderName>()
     .notNull()
@@ -129,3 +142,62 @@ export type SprintRow = typeof sprints.$inferSelect;
 export type SpaceRow = typeof spaces.$inferSelect;
 export type NoteRow = typeof notes.$inferSelect;
 export type AppSettingsRow = typeof appSettings.$inferSelect;
+
+export const trash = sqliteTable("note_trash", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  payload: text("payload", { mode: "json" }).$type<{
+    rows: NoteRow[];
+    children?: string[];
+    project?: ProjectRow;
+    reviews?: SavedReview[];
+  }>().notNull(),
+  deletedAt: integer("deleted_at").notNull(),
+});
+
+export const revisions = sqliteTable("workspace_revision", {
+  id: integer("id").primaryKey(),
+  version: integer("version").notNull(),
+});
+
+export const reviews = sqliteTable("saved_reviews", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  sourceIds: text("source_ids", { mode: "json" }).$type<string[]>().notNull(),
+  question: text("question").notNull(),
+  text: text("answer").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+export type SavedReview = typeof reviews.$inferSelect;
+
+export const aiUsage = sqliteTable("ai_usage", {
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(),
+  model: text("model").notNull(),
+  usedByok: integer("used_byok", { mode: "boolean" }).notNull(),
+  inputTokens: integer("input_tokens").notNull(),
+  outputTokens: integer("output_tokens").notNull(),
+  costUsd: real("cost_usd").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+export const noteChanges = sqliteTable("note_changes", {
+  id: text("id").primaryKey(),
+  version: integer("version").notNull(),
+});
+
+export const notionConnection = sqliteTable("notion_connection", {
+  id: text("id").primaryKey(),
+  secret: text("secret").notNull(),
+  destination: text("destination").notNull(),
+  kind: text("kind").$type<"page_id" | "data_source_id">().notNull(),
+  titleKey: text("title_key").notNull(),
+  name: text("name").notNull(),
+});
+
+export const notionExports = sqliteTable("notion_exports", {
+  noteId: text("note_id").primaryKey(),
+  batch: text("batch").notNull(),
+  url: text("url"),
+  startedAt: integer("started_at").notNull(),
+});

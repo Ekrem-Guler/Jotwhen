@@ -1,13 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Mic, ArrowUp, Square, X, Loader2, Sparkles, FileText, Bell } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Mic, ArrowUp, Square, X, Loader2, Bell } from "lucide-react";
 import type { ClientNote, ClientSpace } from "@/lib/serializers";
+
+import { captureOrQueue } from "@/lib/outbox";
+import { capturePolicy, parseCapture, type CaptureMode } from "@/lib/capture-policy";
+import { parseReminder, switchPeriod } from "@/lib/reminder-parser";
+
+function readMode(): CaptureMode {
+  const value = localStorage.getItem("zeronote-mode");
+  return value === "ai" || value === "raw" ? value : "auto";
+}
+function subscribe(handler: () => void) {
+  window.addEventListener("storage", handler);
+  return () => window.removeEventListener("storage", handler);
+}
 
 const MAX_CHARS = 500;
 const MAX_VOICE_SECONDS = 45;
 
 interface CaptureBarProps {
+  voiceDisabled?:boolean;
   activeProjectId: string;
   activeProjectName: string;
   spaces: ClientSpace[];
@@ -37,6 +51,7 @@ function getSupportedAudioMimeType(): string {
 }
 
 export function CaptureBar({
+  voiceDisabled,
   activeProjectId,
   activeProjectName,
   spaces,
@@ -47,9 +62,9 @@ export function CaptureBar({
   onError,
 }: CaptureBarProps) {
   const [text, setText] = useState("");
-  const [useAi, setUseAi] = useState(true);
+  const mode = useSyncExternalStore(subscribe, readMode, () => "auto" as const);
   const [remindPreset, setRemindPreset] = useState<
-    "" | "15" | "60" | "180" | "tomorrow" | "custom"
+    "" | "off" | "15" | "60" | "180" | "tomorrow" | "custom"
   >("");
   const [customRemindValue, setCustomRemindValue] = useState("");
   const [selectedRawSpaceId, setSelectedRawSpaceId] = useState<string | null>(
@@ -57,6 +72,16 @@ export function CaptureBar({
   );
   const effectiveRawSpaceId =
     selectedRawSpaceId ?? (activeSpaceId !== "all" ? activeSpaceId : "ideas");
+  const preferredSpaceId = mode === "raw" ? effectiveRawSpaceId
+    : mode === "auto" && activeSpaceId === "tasks" ? activeSpaceId : undefined;
+  const capture = parseCapture(text, mode);
+  const [reference,setReference]=useState(0);
+  const [flip,setFlip]=useState(false);
+  const parsed=useMemo(()=>!remindPreset && capture.text && reference ? parseReminder(capture.text,reference) : null,[remindPreset,capture.text,reference]);
+  const other=parsed && switchPeriod(parsed,reference);
+  const detected=flip && other ? other : parsed;
+  const alternate=flip ? parsed : other;
+  const preview = capturePolicy(capture, remindPreset && remindPreset !== "off" ? 1 : detected?.at ?? null, preferredSpaceId);
   const [submittingText, setSubmittingText] = useState(false);
 
   const [isRecording, setIsRecording] = useState(false);
@@ -69,16 +94,7 @@ export function CaptureBar({
   const chunksRef = useRef<BlobPart[]>([]);
   const discardVoiceRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const activeProjectRef = useRef(activeProjectId);
-  const parentNoteIdRef = useRef(parentNoteId);
-
-  useEffect(() => {
-    activeProjectRef.current = activeProjectId;
-  }, [activeProjectId]);
-
-  useEffect(() => {
-    parentNoteIdRef.current = parentNoteId;
-  }, [parentNoteId]);
+  const [retryVoice, setRetryVoice] = useState<FormData | null>(null);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -109,7 +125,12 @@ export function CaptureBar({
     const trimmed = text.trim();
     if (!trimmed || submittingText) return;
 
-    const previousText = text;
+    if (detected && detected.at<=Date.now()) {
+      setReference(Date.now());
+      setFlip(false);
+      onError("The preview expired. Check the updated time before saving.");
+      return;
+    }
     const chosenPreset = remindPreset;
     const chosenCustom = customRemindValue;
 
@@ -127,43 +148,39 @@ export function CaptureBar({
       t.setDate(t.getDate() + 1);
       t.setHours(9, 0, 0, 0);
       remindAt = t.getTime();
-    } else if (chosenPreset) {
+    } else if (chosenPreset && chosenPreset !== "off") {
       remindInMinutes = Number(chosenPreset);
     }
 
-    setText("");
-    setRemindPreset("");
-    setCustomRemindValue("");
     setSubmittingText(true);
 
     try {
-      const res = await fetch("/api/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: trimmed,
+      const res = await captureOrQueue({
+          id: crypto.randomUUID(), capturedAt: Date.now(), text: trimmed,
           projectId: activeProjectId,
           parentId: parentNoteId || undefined,
-          useAi,
-          preferredSpaceId: useAi ? undefined : effectiveRawSpaceId,
+          mode, preferredSpaceId,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          previewTime: reference, previewAt:detected?.at, switchPeriod:!!(flip && other),
+          disableReminder: chosenPreset === "off",
           remindAt,
           remindInMinutes,
-        }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = (res ? await res.json().catch(() => ({})) : {}) as {
         note?: ClientNote;
         error?: string;
       };
-      if (!res.ok || !data.note) {
-        setText(previousText);
+      if (res && (!res.ok || !data.note)) {
         onError(data.error || "Failed to send note.");
         return;
       }
-      onNoteCreated(data.note);
+      setText(current => current === text ? "" : current);
+      setRemindPreset(current => current === chosenPreset ? "" : current);
+      setCustomRemindValue(current => current === chosenCustom ? "" : current);
+      if (data.note) onNoteCreated(data.note);
       inputRef.current?.focus();
     } catch {
-      setText(previousText);
-      onError("Network error occurred.");
+      onError("Could not save online or on this device. Copy your draft and retry.");
     } finally {
       setSubmittingText(false);
     }
@@ -178,6 +195,11 @@ export function CaptureBar({
 
   async function startRecording() {
     if (isRecording || uploadingVoice) return;
+    if (remindPreset === "custom" && !(Date.parse(customRemindValue) > Date.now())) {
+      onError("Please choose a future reminder time.");
+      return;
+    }
+    if (mode === "raw" && !window.confirm("Voice requires sending audio to your transcription provider. Only the transcript will be saved, without further AI analysis. Continue?")) return;
     if (
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia
@@ -219,7 +241,26 @@ export function CaptureBar({
 
         const finalMime = recorder.mimeType || mimeType || "audio/webm";
         const blob = new Blob(chunksRef.current, { type: finalMime });
-        await uploadVoiceBlob(blob, finalMime);
+        const form = new FormData();
+        form.set("audio", blob, finalMime.includes("mp4") ? "voice.mp4" : "voice.webm");
+        form.set("id", crypto.randomUUID());
+        form.set("capturedAt", String(Date.now()));
+        form.set("projectId", activeProjectId);
+        if (parentNoteId) form.set("parentId", parentNoteId);
+        form.set("mode", mode);
+        if (preferredSpaceId) form.set("preferredSpaceId", preferredSpaceId);
+        form.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+        if (remindPreset === "off") form.set("disableReminder", "true");
+        else if (remindPreset) {
+          const tomorrow = new Date();
+          tomorrow.setDate(tomorrow.getDate() + 1);
+          tomorrow.setHours(9, 0, 0, 0);
+          const time = remindPreset === "tomorrow" ? tomorrow.getTime()
+            : remindPreset === "custom" ? Date.parse(customRemindValue)
+            : Date.now() + Number(remindPreset) * 60000;
+          form.set("remindAt", String(time));
+        }
+        await uploadVoice(form);
       };
 
       recorderRef.current = recorder;
@@ -251,30 +292,23 @@ export function CaptureBar({
     recorderRef.current?.stop();
   }
 
-  async function uploadVoiceBlob(blob: Blob, mimeType: string) {
+  async function uploadVoice(formData: FormData) {
     setUploadingVoice(true);
+    setRetryVoice(formData);
     try {
-      const ext = mimeType.includes("mp4") ? "m4a" : "webm";
-      const formData = new FormData();
-      formData.append("audio", blob, `voice-note.${ext}`);
-      formData.append("projectId", activeProjectRef.current);
-      if (parentNoteIdRef.current) {
-        formData.append("parentId", parentNoteIdRef.current);
-      }
-
-      const res = await fetch("/api/notes/voice", {
-        method: "POST",
-        body: formData,
-      });
-      const data = (await res.json().catch(() => ({}))) as {
+      const res = await captureOrQueue(formData);
+      const data = (res ? await res.json().catch(() => ({})) : {}) as {
         note?: ClientNote;
         error?: string;
       };
-      if (!res.ok || !data.note) {
+      if (res && (!res.ok || !data.note)) {
         onError(data.error || "Could not transcribe voice note.");
         return;
       }
-      onNoteCreated(data.note);
+      setRetryVoice(null);
+      setRemindPreset("");
+      setCustomRemindValue("");
+      if (data.note) onNoteCreated(data.note);
     } catch {
       onError("Connection error while uploading voice note.");
     } finally {
@@ -286,7 +320,7 @@ export function CaptureBar({
     `00:${sec.toString().padStart(2, "0")}`;
 
   return (
-    <div className="relative rounded-[28px] border border-zinc-200/90 bg-[#f0f4f9] px-5 py-3.5 shadow-sm transition focus-within:border-zinc-300 focus-within:bg-white focus-within:shadow-md">
+    <div className="capture">
       {isRecording ? (
         <div className="flex items-center justify-between gap-3 py-1.5">
           <div className="flex items-center gap-3">
@@ -330,52 +364,61 @@ export function CaptureBar({
         </div>
       ) : (
         <>
+          {retryVoice && <div className="flex flex-wrap items-center gap-3 px-2 text-xs">
+            Recording retained until you leave this view.
+            <button className="text-blue-700" onClick={() => uploadVoice(retryVoice)}>Retry upload</button>
+            <button onClick={() => setRetryVoice(null)}>Discard</button>
+          </div>}
           <textarea
             ref={inputRef}
-            autoFocus
-            rows={2}
+            aria-label={parentNoteId?"Add comment":"Capture a note"}
+            autoFocus={typeof window!=="undefined" && window.matchMedia("(pointer:fine)").matches}
+            rows={text.length>60 || text.includes("\n") ? 3 : 1}
             maxLength={MAX_CHARS}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={e=>{setText(e.target.value);setReference(Date.now());setFlip(false);}}
             onKeyDown={handleTextareaKeyDown}
             placeholder={
               parentNoteTitle
                 ? `Add a comment or sub-note under "${parentNoteTitle}"...`
-                : `Capture a note, tool, or task for ${activeProjectName}...`
+                : `Add a note to ${activeProjectName}…`
             }
             className="w-full resize-none bg-transparent py-1 text-[15px] leading-relaxed text-zinc-900 placeholder:text-zinc-500 focus:outline-none"
           />
 
+          {detected && <div className="mb-1 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+            <Bell size={13}/>
+            {detected.repeat && <strong>↻ {detected.repeat.label}</strong>}
+            <span aria-live="polite">{new Date(detected.at).toLocaleString(undefined, {
+              weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hourCycle:"h23", timeZoneName: "short",
+            })}</span>
+            {alternate && <button className="underline" type="button" onClick={()=>{setFlip(!flip);inputRef.current?.focus();}}>
+              Switch to {new Date(alternate.at).toTimeString().slice(0,5)}
+            </button>}
+            <button className="underline" type="button" onClick={()=>{
+              const d=new Date(detected.at);
+              setCustomRemindValue(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16));
+              setRemindPreset("custom");
+            }}>{detected.repeat?"Make one-time":"Edit"}</button>
+            <button type="button" className="ml-auto underline" onClick={() => { setRemindPreset("off"); inputRef.current?.focus(); }}>No reminder</button>
+          </div>}
           <div className="mt-1 flex items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-              <button
-                type="button"
-                onClick={() => setUseAi((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                  useAi
-                    ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
-                    : "bg-zinc-200/80 text-zinc-800 hover:bg-zinc-300/70"
-                }`}
-                title={
-                  useAi
-                    ? "AI enrichment and classification enabled"
-                    : "AI disabled — saves raw text only"
-                }
-              >
-                {useAi ? (
-                  <>
-                    <Sparkles className="h-3 w-3 text-blue-600" />
-                    <span>AI Agent</span>
-                  </>
-                ) : (
-                  <>
-                    <FileText className="h-3 w-3 text-zinc-700" />
-                    <span>Raw Only</span>
-                  </>
-                )}
-              </button>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+              <select aria-label="AI mode" value={mode}
+                title="Auto skips short notes and tasks. Raw Only also hides the note from MCP."
+                className="rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-700"
+                onChange={e => {
+                  localStorage.setItem("zeronote-mode", e.target.value);
+                  window.dispatchEvent(new Event("storage"));
+                  inputRef.current?.focus();
+                }}>
+                <option value="auto">Auto</option>
+                <option value="raw">Raw Only</option>
+                <option value="ai">Always AI</option>
+              </select>
+              {(text.trim() || preview.rawOnly) && <span className="text-zinc-500">{preview.rawOnly ? "Hidden from MCP" : preview.useAi ? "AI" : "No analysis"}</span>}
 
-              {!useAi && spaces.length > 0 && (
+              {mode === "raw" && spaces.length > 0 && (
                 <select
                   value={effectiveRawSpaceId}
                   onChange={(e) => setSelectedRawSpaceId(e.target.value)}
@@ -396,11 +439,13 @@ export function CaptureBar({
                   }`}
                 />
                 <select
+                  aria-label="Reminder"
                   value={remindPreset}
                   onChange={(e) =>
                     setRemindPreset(
                       e.target.value as
                         | ""
+                        | "off"
                         | "15"
                         | "60"
                         | "180"
@@ -408,12 +453,13 @@ export function CaptureBar({
                         | "custom"
                     )
                   }
-                  title="Remind me"
+                  title="Try every weekday at 9am, in half an hour, or Friday at noon"
                   className={`bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer ${
                     remindPreset ? "text-amber-700" : "text-zinc-500"
                   }`}
                 >
-                  <option value="">Auto / None</option>
+                  <option value="">Remind</option>
+                  <option value="off">No reminder</option>
                   <option value="15">In 15m</option>
                   <option value="60">In 1h</option>
                   <option value="180">In 3h</option>
@@ -431,16 +477,15 @@ export function CaptureBar({
                 />
               )}
 
-              <span className="font-mono text-zinc-400">
-                {text.length}/{MAX_CHARS}
-              </span>
+              {text.length > 399 && <span>{text.length}/{MAX_CHARS}</span>}
             </div>
 
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                disabled={voiceDisabled || !!retryVoice}
                 onClick={startRecording}
-                title="Voice Note (Max 45s)"
+                title={voiceDisabled?"Voice requires API mode":"Voice Note (Max 45s)"}
                 className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-600 transition hover:bg-zinc-200/70 hover:text-blue-600"
               >
                 <Mic className="h-[18px] w-[18px]" />
@@ -450,7 +495,7 @@ export function CaptureBar({
                 type="button"
                 onClick={() => void submitNote()}
                 disabled={!text.trim() || submittingText}
-                title="Send"
+                title="Send" aria-label="Save note"
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-blue-600 disabled:bg-zinc-300 disabled:text-zinc-500"
               >
                 {submittingText ? (

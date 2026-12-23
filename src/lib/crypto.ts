@@ -10,11 +10,11 @@ function getDerivedKey(): Buffer {
   return crypto.createHash("sha256").update(rawSecret).digest();
 }
 
-export function encryptSecret(plainText: string): string {
+export function encryptSecret(plainText: string, key = getDerivedKey()): string {
   const trimmed = plainText.trim();
   if (!trimmed) return "";
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv(ALGORITHM, getDerivedKey(), iv);
+  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
   const encrypted = Buffer.concat([
     cipher.update(trimmed, "utf8"),
     cipher.final(),
@@ -23,7 +23,7 @@ export function encryptSecret(plainText: string): string {
   return `${iv.toString("base64")}:${authTag.toString("base64")}:${encrypted.toString("base64")}`;
 }
 
-export function decryptSecret(payload: string | null | undefined): string {
+export function decryptSecret(payload: string | null | undefined, key = getDerivedKey()): string {
   if (!payload) return "";
   const parts = payload.split(":");
   if (parts.length !== 3) return "";
@@ -31,7 +31,7 @@ export function decryptSecret(payload: string | null | undefined): string {
     const [ivB64, tagB64, dataB64] = parts;
     const decipher = crypto.createDecipheriv(
       ALGORITHM,
-      getDerivedKey(),
+      key,
       Buffer.from(ivB64, "base64")
     );
     decipher.setAuthTag(Buffer.from(tagB64, "base64"));

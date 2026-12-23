@@ -99,7 +99,7 @@ export function ConfirmDialog({
                     : "Delete Project"}
               </h3>
               <p className="text-xs text-zinc-500">
-                This action cannot be undone.
+                {dialog.kind === "note" ? "Restore from Trash within 30 days." : "Review your selection before continuing."}
               </p>
             </div>
           </div>
@@ -205,7 +205,7 @@ export function ConfirmDialog({
                     </div>
                   </label>
 
-                  {/* Option 2: Permanently delete all notes in this project */}
+                  {/* Option 2: Move project and notes to Trash */}
                   <label
                     className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition ${
                       projectMode === "delete_all"
@@ -223,11 +223,11 @@ export function ConfirmDialog({
                     <div>
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700">
                         <Trash2 className="h-3.5 w-3.5" />
-                        <span>Permanently delete all notes in this project</span>
+                        <span>Move project and notes to Trash</span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-zinc-500">
                         Every note and comment inside this project will be
-                        permanently erased.
+                        recoverable for 30 days.
                       </p>
                     </div>
                   </label>

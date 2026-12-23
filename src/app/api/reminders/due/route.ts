@@ -1,5 +1,6 @@
+import { advance } from "@/lib/recurrence";
 import { NextResponse } from "next/server";
-import { and, isNotNull, isNull, lte, inArray } from "drizzle-orm";
+import { and, isNotNull, isNull, lte, eq } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
 import { notes } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
@@ -32,20 +33,37 @@ export async function GET(request: Request) {
       )
     );
 
-  if (dueRows.length > 0) {
-    const ids = dueRows.map((r) => r.id);
-    await db
-      .update(notes)
-      .set({ remindedAt: now, updatedAt: now })
-      .where(inArray(notes.id, ids));
-  }
+  return withCors(request, NextResponse.json(
+    { reminders: dueRows.map(serializeNote).filter(n => !n.metadata.isCompleted) }, { headers: { "Cache-Control": "no-store" } }
+  ));
+}
 
-  return withCors(
-    request,
-    NextResponse.json({
-      reminders: dueRows.map((r) =>
-        serializeNote({ ...r, remindedAt: now })
-      ),
-    })
-  );
+export async function POST(request: Request) {
+  if (!(await isAuthenticated(request))) return new Response(null, { status: 401 });
+  const body = await request.json().catch(() => null);
+  if (typeof body?.id !== "string" || !Number.isSafeInteger(body.remindAt))
+    return new Response(null, { status: 400 });
+  const now = Date.now();
+  const db = await ensureDbReady();
+  await db.transaction(async tx => {
+    const due = and(eq(notes.id, body.id), eq(notes.remindAt, body.remindAt),
+      lte(notes.remindAt, now), isNull(notes.remindedAt));
+    const [row] = await tx.select().from(notes).where(due);
+    if (!row) return;
+    const meta = serializeNote(row).metadata;
+    if (meta.isCompleted) return;
+    const updatedAt = Math.max(now, row.updatedAt + 1);
+    if (meta.repeat) {
+      meta.repeat.lastSent = body.remindAt;
+      const next = advance(meta.repeat, now);
+      if (!next) delete meta.repeat;
+      await tx.update(notes).set({
+        remindAt: next ?? row.remindAt, remindedAt: next ? null : now,
+        metadataJson: JSON.stringify(meta), updatedAt,
+      }).where(due);
+    } else {
+      await tx.update(notes).set({ remindedAt: now, updatedAt }).where(due);
+    }
+  });
+  return withCors(request, NextResponse.json({ ok: true }));
 }

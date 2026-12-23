@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ZeroNote — AI Note & Research Agent",
+    name: "ZeroNote — Catch every thought",
     short_name: "ZeroNote",
     description:
-      "Capture and go: Minimalist AI note agent that classifies, researches, and organizes your quick notes and voice memos.",
+      "Capture ideas, review your notes and keep track of what matters.",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

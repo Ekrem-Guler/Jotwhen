@@ -1,17 +1,31 @@
+import { randomBytes } from "node:crypto";
+import { decryptSecret, encryptSecret } from "@/lib/crypto";
+import type { NoteRow } from "@/db/schema";
+import { isRawOnly } from "@/lib/note-policy";
+import { z } from "zod";
+import { localTime, completeOccurrence } from "@/lib/recurrence";
 import { after, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
-import { notes, type BoardStage, type NoteMetadata } from "@/db/schema";
+import { notes, projects, trash, type BoardStage, type NoteMetadata } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
 import { processAndEnrichNote } from "@/lib/ai-agent";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { serializeNote } from "@/lib/serializers";
 
+// A short-lived sealed snapshot stays with this client, outside the note store.
+const undoKey=randomBytes(32);
+function undoToken(row:NoteRow, version:number) {
+  const {rawText,title,summary,metadataJson,spaceId,suggestedSpace,remindAt,remindedAt,boardStage}=row;
+  return encryptSecret(JSON.stringify({id:row.id,version,expires:Date.now()+30000,
+    fields:{rawText,title,summary,metadataJson,spaceId,suggestedSpace,remindAt,remindedAt,boardStage}}),undoKey);
+}
+
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAuthenticated())) {
+  if (!(await isAuthenticated(request))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
@@ -26,6 +40,7 @@ export async function PATCH(
   const body = (await request.json().catch(() => ({}))) as {
     projectId?: string;
     spaceId?: string;
+    occurrence?: number;
     toggleCompleted?: boolean;
     toggleShowRaw?: boolean;
     togglePromotedToSpace?: boolean;
@@ -34,11 +49,66 @@ export async function PATCH(
     remindAt?: number | null;
     remindInMinutes?: number | null;
     boardStage?: BoardStage;
-    sprintId?: string | null;
-    action?: "reprocess";
+
+    action?: "reprocess" | "edit" | "undo";
+    token?:string;
+    hideFromMcp?: boolean;
+    includeRaw?: boolean;
   };
 
+  if (body.action==="undo") {
+    const raw=typeof body.token==="string" && decryptSecret(body.token,undoKey);
+    const snapshot=raw && JSON.parse(raw);
+    if (!snapshot || snapshot.id!==id || snapshot.version!==row.updatedAt || snapshot.expires<Date.now())
+      return NextResponse.json({error:"Undo expired or note changed."},{status:409});
+    const [restored]=await db.update(notes).set({...snapshot.fields,updatedAt:Math.max(Date.now(),row.updatedAt+1)})
+      .where(and(eq(notes.id,id),eq(notes.updatedAt,row.updatedAt))).returning();
+    return restored ? NextResponse.json({note:serializeNote(restored)}) : new Response(null,{status:409});
+  }
+
+  if (body.action === "edit") {
+    const edit = z.object({
+      updatedAt: z.number().int(),
+      rawText: z.string().trim().min(1).max(Math.max(10000, row.rawText.length)),
+      title: z.string().trim().min(1).max(Math.max(10000, row.title.length)),
+      summary: z.string().max(Math.max(20000, row.summary.length)),
+      remindAt: z.number().int().max(253402300799999).nullable().optional(),
+      series: z.boolean().optional(),
+    }).safeParse(body);
+    const fail = (error:string,status=400) => NextResponse.json({error},{status});
+    if (!edit.success) return fail("Check the text, title and reminder.");
+    const { updatedAt, rawText, title, summary, remindAt, series } = edit.data;
+    if (updatedAt !== row.updatedAt || row.status === "processing")
+      return fail("Note changed. Reopen the editor to load the latest version.",409);
+    const meta = serializeNote(row).metadata;
+    const scheduleChanged = remindAt !== undefined && remindAt !== row.remindAt;
+    if (scheduleChanged) {
+      if (meta.repeat) delete meta.repeat.resumeAt;
+      if (remindAt !== null && remindAt <= Date.now()) return fail("Choose a future time.");
+      if (remindAt !== null && meta.isCompleted) return fail("Reopen this task before scheduling a reminder.");
+      meta.manualReminder = true;
+      if (remindAt === null) delete meta.repeat;
+      else if (meta.repeat) {
+        const rule = meta.repeat;
+        if (rule.until && remindAt > rule.until) return fail("Choose a time before the series ends.");
+        if (series) {
+          if (rule.intervalMs || rule.clocks) return fail("Only the next occurrence can be changed.");
+          rule.clock = localTime(remindAt,rule.zone).toPlainTime().toString();
+        }
+      }
+    }
+    const [changed] = await db.update(notes).set({
+      rawText, title, summary,
+      ...(scheduleChanged ? {remindAt, remindedAt:null, metadataJson:JSON.stringify(meta)} : {}),
+      updatedAt: Math.max(Date.now(), row.updatedAt + 1),
+    }).where(and(eq(notes.id,id),eq(notes.updatedAt,updatedAt))).returning();
+    if (!changed) return fail("Note changed. Reopen the editor.",409);
+    return NextResponse.json({note:serializeNote(changed),undo:undoToken(row,changed.updatedAt)});
+  }
+
   if (body.action === "reprocess") {
+    if (isRawOnly(serializeNote(row)) && body.includeRaw !== true) return new Response(null,{status:400});
+    if (row.status === "processing") return new Response(null, { status: 409 });
     const rl = checkRateLimit("reprocess:owner");
     if (!rl.allowed) {
       return NextResponse.json(
@@ -57,11 +127,25 @@ export async function PATCH(
       .where(eq(notes.id, id));
 
     after(async () => {
-      await processAndEnrichNote(id, row.rawText, row.costUsd);
+      await processAndEnrichNote(id, row.rawText, row.costUsd, true);
     });
 
     const refreshed = await db.select().from(notes).where(eq(notes.id, id));
     return NextResponse.json({ note: serializeNote(refreshed[0]!) });
+  }
+
+  if (body.projectId && body.projectId !== row.projectId) {
+    const moved = await db.transaction(async tx => {
+      if (!(await tx.select().from(projects).where(eq(projects.id, body.projectId!))).length) return false;
+      await tx.run(sql`WITH RECURSIVE tree(id) AS (
+        SELECT id FROM notes WHERE id = ${id}
+        UNION SELECT n.id FROM notes n JOIN tree ON n.parent_id = tree.id
+      ) UPDATE notes SET project_id = ${body.projectId},
+        parent_id = CASE WHEN id = ${id} THEN NULL ELSE parent_id END,
+        updated_at = ${Date.now()} WHERE id IN (SELECT id FROM tree)`);
+      return true;
+    });
+    return NextResponse.json({ moved }, { status: moved ? 200 : 409 });
   }
 
   let meta: NoteMetadata = {};
@@ -71,18 +155,21 @@ export async function PATCH(
     meta = {};
   }
 
+  if (typeof body.hideFromMcp === "boolean") meta.hideFromMcp = body.hideFromMcp;
   let nextBoardStage: BoardStage = row.boardStage || "todo";
   if (body.boardStage) {
     nextBoardStage = body.boardStage;
     meta.isCompleted = body.boardStage === "done";
-  } else if (body.toggleCompleted) {
+  } else if (body.toggleCompleted && !meta.repeat) {
     meta.isCompleted = !meta.isCompleted;
     nextBoardStage = meta.isCompleted ? "done" : "todo";
   }
 
-  const nextSprintId =
-    "sprintId" in body ? (body.sprintId ?? null) : row.sprintId;
-
+  if (body.spaceId) meta.manualSpace = true;
+  if ("remindAt" in body || body.remindInMinutes) {
+    meta.manualReminder = true;
+    delete meta.repeat;
+  }
   if (body.toggleShowRaw) {
     meta.showRawOnly = !meta.showRawOnly;
   }
@@ -114,10 +201,22 @@ export async function PATCH(
     nextRemindedAt = null;
   }
 
-  await db
+  if (body.toggleCompleted && meta.repeat && nextRemindAt) {
+    if (!Number.isSafeInteger(body.occurrence)) return new Response(null, { status: 409 });
+    const upcoming = completeOccurrence(meta.repeat, nextRemindAt, Date.now(), body.occurrence);
+    if (upcoming === undefined) return new Response(null, { status: 409 });
+    if (upcoming === null) {
+      delete meta.repeat;
+      meta.isCompleted = true;
+      nextBoardStage = "done";
+    } else nextRemindAt = upcoming;
+  }
+  if (nextRemindAt && meta.isCompleted) nextRemindedAt ??= Date.now();
+  if (body.toggleCompleted && !meta.isCompleted && nextRemindAt && nextRemindAt > Date.now())
+    nextRemindedAt = null;
+  const changed = await db
     .update(notes)
     .set({
-      projectId: body.projectId ?? row.projectId,
       spaceId: body.spaceId ?? row.spaceId,
       suggestedSpace: body.dismissSuggestion
         ? null
@@ -128,13 +227,12 @@ export async function PATCH(
       remindAt: nextRemindAt,
       remindedAt: nextRemindedAt,
       boardStage: nextBoardStage,
-      sprintId: nextSprintId,
-      updatedAt: Date.now(),
+      updatedAt: Math.max(Date.now(), row.updatedAt + 1),
     })
-    .where(eq(notes.id, id));
+    .where(and(eq(notes.id, id), eq(notes.updatedAt, row.updatedAt))).returning();
+  if (!changed.length) return NextResponse.json({ error: "Note changed. Retry." }, { status: 409 });
 
-  const updated = await db.select().from(notes).where(eq(notes.id, id));
-  return NextResponse.json({ note: serializeNote(updated[0]!) });
+  return NextResponse.json({ note: serializeNote(changed[0]), undo:undoToken(row,changed[0].updatedAt) });
 }
 
 export async function DELETE(
@@ -147,11 +245,16 @@ export async function DELETE(
 
   const { id } = await context.params;
   const db = await ensureDbReady();
-  // Detach any direct child notes so nested comments are never silently lost
-  await db
-    .update(notes)
-    .set({ parentId: null, updatedAt: Date.now() })
-    .where(eq(notes.parentId, id));
-  await db.delete(notes).where(eq(notes.id, id));
+  await db.transaction(async tx => {
+    const [row] = await tx.select().from(notes).where(eq(notes.id, id));
+    if (!row) return;
+    const children = await tx.update(notes).set({ parentId: null, updatedAt: Date.now() })
+      .where(eq(notes.parentId, id)).returning({ id: notes.id });
+    await tx.insert(trash).values({
+      id, title: row.title || row.rawText, deletedAt: Date.now(),
+      payload: { rows: [row], children: children.map(child => child.id) },
+    });
+    await tx.delete(notes).where(eq(notes.id, id));
+  });
   return NextResponse.json({ ok: true });
 }

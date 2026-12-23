@@ -149,6 +149,25 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
         CREATE INDEX IF NOT EXISTS idx_notes_space_created
           ON notes (space_id, created_at DESC);
 
+        CREATE TABLE IF NOT EXISTS notion_connection (
+          id TEXT PRIMARY KEY, secret TEXT NOT NULL, destination TEXT NOT NULL,
+          kind TEXT NOT NULL, title_key TEXT NOT NULL, name TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS notion_exports (
+          note_id TEXT PRIMARY KEY, batch TEXT NOT NULL, url TEXT, started_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS notion_batch ON notion_exports(batch);
+        CREATE TABLE IF NOT EXISTS saved_reviews (
+          id TEXT PRIMARY KEY, project_id TEXT NOT NULL, source_ids TEXT NOT NULL,
+          question TEXT NOT NULL, answer TEXT NOT NULL, created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS reviews_by_project ON saved_reviews(project_id, created_at DESC);
+        CREATE TABLE IF NOT EXISTS note_trash (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, payload TEXT NOT NULL, deleted_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS workspace_revision (id INTEGER PRIMARY KEY, version INTEGER NOT NULL);
+        INSERT OR IGNORE INTO workspace_revision VALUES (1, 0);
+
         CREATE TABLE IF NOT EXISTS app_settings (
           id TEXT PRIMARY KEY,
           user_context TEXT NOT NULL DEFAULT '',
@@ -242,6 +261,11 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
       } catch {
         // Column already exists
       }
+      const columns = await client.execute("PRAGMA table_info(app_settings)");
+      if (!columns.rows.some(row => row.name === "mcp_hidden_projects"))
+        await client.execute("ALTER TABLE app_settings ADD COLUMN mcp_hidden_projects TEXT NOT NULL DEFAULT '[]'");
+      if (!columns.rows.some(row => row.name === "engine"))
+        await client.execute("ALTER TABLE app_settings ADD COLUMN engine TEXT NOT NULL DEFAULT 'api'");
       await client.execute(
         `CREATE INDEX IF NOT EXISTS idx_notes_project_created ON notes (project_id, created_at DESC)`
       );
@@ -276,6 +300,47 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
           UPDATE spaces SET name = 'Tools & Resources', description = 'Software tools, SaaS products, libraries, links, concepts, and research references.' WHERE id = 'resources' AND name = 'Araçlar & Kaynaklar';
           UPDATE spaces SET name = 'Ideas', description = 'Product ideas, brainstorming notes, strategies, and freeform thoughts.' WHERE id = 'ideas' AND name = 'Fikirler';
         `);
+      }
+
+      await client.executeMultiple(`
+        CREATE TABLE IF NOT EXISTS ai_usage (
+          id TEXT PRIMARY KEY, kind TEXT NOT NULL, model TEXT NOT NULL,
+          used_byok INTEGER NOT NULL, input_tokens INTEGER NOT NULL,
+          output_tokens INTEGER NOT NULL, cost_usd REAL NOT NULL, created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS usage_created ON ai_usage(created_at DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS notes_created ON notes(created_at DESC);
+        CREATE INDEX IF NOT EXISTS notes_due ON notes(remind_at) WHERE reminded_at IS NULL;
+        CREATE TABLE IF NOT EXISTS migrations_done (name TEXT PRIMARY KEY);
+        INSERT OR IGNORE INTO ai_usage
+          SELECT 'legacy:' || id, 'Legacy', provider_used, used_byok, input_tokens,
+            output_tokens, cost_usd, created_at FROM notes
+          WHERE NOT EXISTS (SELECT 1 FROM migrations_done WHERE name='usage')
+            AND provider_used NOT IN ('raw-only','local-fallback','pending');
+        INSERT OR IGNORE INTO migrations_done VALUES ('usage');
+        CREATE TABLE IF NOT EXISTS note_changes (id TEXT PRIMARY KEY, version INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS changes_version ON note_changes(version);
+      `);
+
+      for (const table of ["notes", "ai_usage", "projects", "spaces", "app_settings"]) {
+        for (const event of ["INSERT", "UPDATE", "DELETE"]) {
+          // Replace the original counter-only triggers once, keeping their version sequence.
+          if (table === "notes") {
+            await client.execute(`CREATE TRIGGER IF NOT EXISTS track_notes_${event}
+              AFTER ${event} ON notes BEGIN
+                UPDATE workspace_revision SET version = version + 1 WHERE id = 1;
+                INSERT INTO note_changes VALUES (${event === "DELETE" ? "OLD" : "NEW"}.id,
+                  (SELECT version FROM workspace_revision WHERE id = 1))
+                ON CONFLICT(id) DO UPDATE SET version = excluded.version;
+              END`);
+            await client.execute(`DROP TRIGGER IF EXISTS revision_notes_${event}`);
+            continue;
+          }
+          await client.execute(`CREATE TRIGGER IF NOT EXISTS revision_${table}_${event}
+            AFTER ${event} ON ${table} BEGIN
+              UPDATE workspace_revision SET version = version + 1 WHERE id = 1;
+            END`);
+        }
       }
 
       const existingSpaces = await db

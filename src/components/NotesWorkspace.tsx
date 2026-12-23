@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { hiddenFromMcp, isRawOnly, reviewState } from "@/lib/note-policy";
+import { activeOccurrence } from "@/lib/recurrence";
+import { useEffect, useState } from "react";
 import {
   CheckSquare,
   Wrench,
@@ -18,7 +20,7 @@ import {
   Mic,
   Check,
   Calendar,
-  KeyRound,
+  Inbox, Archive, SlidersHorizontal,
   Search,
   X,
   PanelLeftClose,
@@ -34,21 +36,26 @@ import {
   ChevronRight,
   ArrowUpRight,
   Bell,
-  Kanban,
+
 } from "lucide-react";
 import type {
   ClientNote,
   ClientProject,
-  ClientSettings,
   ClientSpace,
-  ClientSprint,
-  UsageStats,
 } from "@/lib/serializers";
 import { CaptureBar } from "./CaptureBar";
 import { SettingsModal } from "./SettingsModal";
 import { PinLockScreen } from "./PinLockScreen";
 import { ConfirmDialog, type DeleteDialogState } from "./ConfirmDialog";
-import { AgileBoard } from "./AgileBoard";
+import { Review, Related } from "./Review";
+import { TaskPicker } from "./TaskPicker";
+import { OfflineQueue } from "./OfflineQueue";
+import { NoteEditor } from "./NoteEditor";
+import { NotionExport } from "./NotionExport";
+import { BackupMenu } from "./BackupMenu";
+import { TrashMenu } from "./TrashMenu";
+import { useWorkspace } from "./useWorkspace";
+import { useNoteIndex } from "./useNoteIndex";
 
 interface NotesWorkspaceProps {
   initialAuthenticated: boolean;
@@ -100,39 +107,65 @@ function renderHighlightedText(text: string) {
 }
 
 export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
-  const [authenticated, setAuthenticated] = useState(initialAuthenticated);
-  const [loading, setLoading] = useState(initialAuthenticated);
-
-  const [projects, setProjects] = useState<ClientProject[]>([]);
-  const [sprints, setSprints] = useState<ClientSprint[]>([]);
-  const [spaces, setSpaces] = useState<ClientSpace[]>([]);
-  const [notes, setNotes] = useState<ClientNote[]>([]);
-  const [settings, setSettings] = useState<ClientSettings | null>(null);
-  const [usageStats, setUsageStats] = useState<UsageStats>({
-    monthlySystemSpendUsd: 0,
-    monthlyByokSpendUsd: 0,
-    totalNotesCount: 0,
-    freeCreditsUsed: 0,
-    freeCreditsLimit: 15,
-    freeCreditsRemaining: 15,
-  });
-
+  const {
+    authenticated, setAuthenticated, loading, setLoading, toastError, setToastError,
+    projects, setProjects, spaces, setSpaces, notes, setNotes, settings, setSettings,
+    usageStats, fetchBootstrap, hasProcessingNotes,
+  } = useWorkspace(initialAuthenticated);
   const [activeProjectId, setActiveProjectId] = useState<string>("default");
   const [activeSpaceTab, setActiveSpaceTab] = useState<string>("all");
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
   const [composeHeroMode, setComposeHeroMode] = useState<boolean>(false);
-  const [layoutMode, setLayoutMode] = useState<"list" | "agile">("list");
+  const [layoutMode, setLayoutMode] = useState<"list" | "review" | "archive" | "reminders">("list");
   const [viewMode, setViewMode] = useState<"ai" | "titles" | "raw">("ai");
   const [openMenuNoteId, setOpenMenuNoteId] = useState<string | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [toastError, setToastError] = useState<string | null>(null);
+  const [searching,setSearching] = useState(false);
+  const [clock,setClock] = useState(0);
+  useEffect(()=>{
+    const tick = () => setClock(Date.now());
+    const start = setTimeout(tick,0);
+    const timer = setInterval(tick,60000);
+    return ()=>{ clearTimeout(start); clearInterval(timer); };
+  },[]);
+  const [integrations,setIntegrations] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(
     null
   );
+
+  const [editId,setEditId]=useState<string|null>(null);
+  if (editId && focusedNoteId!==editId) setEditId(null);
+  const [undo,setUndo]=useState<{id:string;token?:string;label:string}|null>(null);
+  useEffect(()=>{
+    if (!undo) return;
+    const timer=setTimeout(()=>setUndo(null),15000);
+    return ()=>clearTimeout(timer);
+  },[undo]);
+
+  async function undoLast() {
+    if (!undo) return;
+    setUndo(null);
+    try {
+      const res=await fetch(undo.token ? "/api/notes/"+encodeURIComponent(undo.id) : "/api/trash",{
+        method:undo.token?"PATCH":"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(undo.token ? {action:"undo",token:undo.token} : {id:undo.id})
+      });
+      if (!res.ok) throw Error();
+      await fetchBootstrap();
+      setRepeatNotice("");
+    } catch { setToastError("Could not undo. Refresh to check the latest version."); }
+  }
+
+  const [repeatNotice, setRepeatNotice] = useState("");
+  useEffect(() => {
+    if (!repeatNotice) return;
+    const timer = setTimeout(() => setRepeatNotice(""), 3500);
+    return () => clearTimeout(timer);
+  }, [repeatNotice]);
 
   const [addingProject, setAddingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
@@ -142,212 +175,17 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
   const [newSpaceName, setNewSpaceName] = useState("");
   const [newSpaceDesc, setNewSpaceDesc] = useState("");
 
-  const fetchBootstrap = useCallback(async () => {
-    try {
-      const res = await fetch("/api/bootstrap", { cache: "no-store" });
-      if (res.status === 401) {
-        setAuthenticated(false);
-        return;
-      }
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        projects: ClientProject[];
-        sprints?: ClientSprint[];
-        spaces: ClientSpace[];
-        notes: ClientNote[];
-        settings: ClientSettings;
-        usageStats: UsageStats;
-      };
-      setProjects(data.projects || []);
-      setSprints(data.sprints || []);
-      setSpaces(data.spaces);
-      setNotes(data.notes);
-      setSettings(data.settings);
-      setUsageStats(data.usageStats);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!authenticated) return;
-    let cancelled = false;
-    (async () => {
-      const res = await fetch("/api/bootstrap", { cache: "no-store" });
-      if (cancelled) return;
-      if (res.status === 401) {
-        setAuthenticated(false);
-        setLoading(false);
-        return;
-      }
-      if (res.ok) {
-        const data = (await res.json()) as {
-          projects: ClientProject[];
-          sprints?: ClientSprint[];
-          spaces: ClientSpace[];
-          notes: ClientNote[];
-          settings: ClientSettings;
-          usageStats: UsageStats;
-        };
-        if (!cancelled) {
-          setProjects(data.projects || []);
-          setSprints(data.sprints || []);
-          setSpaces(data.spaces);
-          setNotes(data.notes);
-          setSettings(data.settings);
-          setUsageStats(data.usageStats);
-        }
-      }
-      if (!cancelled) setLoading(false);
-    })().catch(() => {
-      if (!cancelled) setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [authenticated]);
-
-  const hasProcessingNotes = useMemo(
-    () => notes.some((n) => n.status === "processing"),
-    [notes]
-  );
-
-  useEffect(() => {
-    if (!authenticated || !hasProcessingNotes) return;
-    const interval = setInterval(() => {
-      void fetchBootstrap();
-    }, 1300);
-    return () => clearInterval(interval);
-  }, [authenticated, hasProcessingNotes, fetchBootstrap]);
-
   useEffect(() => {
     if (!toastError) return;
     const t = setTimeout(() => setToastError(null), 5000);
     return () => clearTimeout(t);
-  }, [toastError]);
+  }, [toastError, setToastError]);
 
-  const activeProject = useMemo(
-    () =>
-      projects.find((p) => p.id === activeProjectId) ||
-      projects[0] || {
-        id: "default",
-        name: "General",
-        description: "",
-        color: "emerald",
-        position: 0,
-        isDefault: true,
-      },
-    [projects, activeProjectId]
-  );
-
-  const spaceMap = useMemo(() => {
-    const map = new Map<string, ClientSpace>();
-    for (const s of spaces) map.set(s.id, s);
-    return map;
-  }, [spaces]);
-
-  const countsByProject = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const n of notes) {
-      if (n.parentId && !n.metadata.promotedToSpace) continue;
-      const pid = n.projectId || "default";
-      counts[pid] = (counts[pid] || 0) + 1;
-    }
-    return counts;
-  }, [notes]);
-
-  const projectNotes = useMemo(
-    () => notes.filter((n) => (n.projectId || "default") === activeProject.id),
-    [notes, activeProject.id]
-  );
-
-  const visibleProjectNotes = useMemo(
-    () =>
-      projectNotes.filter(
-        (n) => !n.parentId || Boolean(n.metadata.promotedToSpace)
-      ),
-    [projectNotes]
-  );
-
-  const countsBySpaceInProject = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const n of visibleProjectNotes) {
-      counts[n.spaceId] = (counts[n.spaceId] || 0) + 1;
-    }
-    return counts;
-  }, [visibleProjectNotes]);
-
-  const filteredNotes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return visibleProjectNotes.filter((n) => {
-      if (activeSpaceTab !== "all" && n.spaceId !== activeSpaceTab) return false;
-      if (!q) return true;
-      return (
-        n.title.toLowerCase().includes(q) ||
-        n.summary.toLowerCase().includes(q) ||
-        n.rawText.toLowerCase().includes(q) ||
-        (n.metadata.categoryTag || "").toLowerCase().includes(q) ||
-        (n.metadata.tags || []).some((t) => t.toLowerCase().includes(q))
-      );
-    });
-  }, [visibleProjectNotes, activeSpaceTab, searchQuery]);
-
-  const focusedNote = useMemo(
-    () =>
-      focusedNoteId
-        ? projectNotes.find((n) => n.id === focusedNoteId) || null
-        : null,
-    [focusedNoteId, projectNotes]
-  );
-
-  const noteMap = useMemo(() => {
-    const map = new Map<string, ClientNote>();
-    for (const n of projectNotes) map.set(n.id, n);
-    return map;
-  }, [projectNotes]);
-
-  const childCountsByNoteId = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const n of projectNotes) {
-      if (n.parentId) {
-        counts[n.parentId] = (counts[n.parentId] || 0) + 1;
-      }
-    }
-    return counts;
-  }, [projectNotes]);
-
-  const focusedBreadcrumbs = useMemo(() => {
-    const trail: ClientNote[] = [];
-    let cursor = focusedNote;
-    const seen = new Set<string>();
-    while (cursor && !seen.has(cursor.id)) {
-      seen.add(cursor.id);
-      trail.unshift(cursor);
-      cursor = cursor.parentId ? noteMap.get(cursor.parentId) || null : null;
-    }
-    return trail;
-  }, [focusedNote, noteMap]);
-
-  const focusedChildren = useMemo(() => {
-    if (!focusedNote) return [];
-    return projectNotes
-      .filter((n) => n.parentId === focusedNote.id)
-      .sort((a, b) => a.createdAt - b.createdAt);
-  }, [focusedNote, projectNotes]);
-
-  const groupedSections = useMemo(() => {
-    const targetSpaces =
-      activeSpaceTab === "all"
-        ? spaces
-        : spaces.filter((s) => s.id === activeSpaceTab);
-
-    return targetSpaces
-      .map((sp) => ({
-        space: sp,
-        items: filteredNotes.filter((n) => n.spaceId === sp.id),
-      }))
-      .filter((sec) => activeSpaceTab !== "all" || sec.items.length > 0);
-  }, [spaces, activeSpaceTab, filteredNotes]);
+  const {
+    activeProject, spaceMap, countsByProject, projectNotes, visibleProjectNotes,
+    countsBySpaceInProject, reviewNotes, filteredNotes, focusedNote, noteMap, childCountsByNoteId,
+    focusedBreadcrumbs, focusedChildren,
+  } = useNoteIndex(projects, spaces, notes, activeProjectId, activeSpaceTab, searchQuery, focusedNoteId);
 
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
@@ -374,7 +212,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           ? prev
           : [...prev, data.project!]
       );
-      setActiveProjectId(data.project.id);
+      setActiveProjectId(data.project.id); navigate("list");
       setActiveSpaceTab("all");
       setFocusedNoteId(null);
       setComposeHeroMode(false);
@@ -397,7 +235,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
       const res = await fetch(`/api/projects/${projectId}?${qs.toString()}`, {
         method: "DELETE",
       });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error();
       if (activeProjectId === projectId) {
         setActiveProjectId(
           mode === "move" && targetProjectId ? targetProjectId : "default"
@@ -435,7 +273,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           ? prev
           : [...prev, data.space!]
       );
-      setActiveSpaceTab(data.space.id);
+      navigate("list",data.space.id);
       setFocusedNoteId(null);
       setComposeHeroMode(false);
       setNewSpaceName("");
@@ -449,7 +287,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
   async function handleDeleteCustomSpace(spaceId: string) {
     try {
       const res = await fetch(`/api/spaces/${spaceId}`, { method: "DELETE" });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error();
       setActiveSpaceTab("all");
       await fetchBootstrap();
     } catch {
@@ -470,9 +308,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           moveNoteId: noteId,
         }),
       });
-      if (res.ok) {
-        await fetchBootstrap();
-      }
+      if (!res.ok) throw new Error();
+      await fetchBootstrap();
     } catch {
       setToastError("Could not create suggested space.");
     }
@@ -491,27 +328,82 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
       const data = (await res.json().catch(() => ({}))) as {
         note?: ClientNote;
       };
-      if (res.ok && data.note) {
-        setNotes((prev) =>
-          prev.map((n) => (n.id === noteId ? data.note! : n))
-        );
+      if (res.ok && "moved" in data) {
+        setFocusedNoteId(null);
+        await fetchBootstrap();
+        return;
       }
+      if (!res.ok || !data.note) throw new Error();
+      const updated = data.note;
+      if ("undo" in data && typeof data.undo==="string") setUndo({id:noteId,token:data.undo,label:"Note updated"});
+      if (payload.occurrence) {
+        setRepeatNotice(updated.metadata.repeat && updated.remindAt
+          ? "Occurrence completed · Next " + formatReminderLabel(updated.remindAt)
+          : "Series completed");
+      }
+      setNotes(prev => prev.map(n => n.id === noteId ? updated : n));
     } catch {
       setToastError("Could not update note.");
     }
   }
 
   async function handleDeleteNote(noteId: string) {
-    setNotes((prev) => prev.filter((n) => n.id !== noteId));
-    if (focusedNoteId === noteId) setFocusedNoteId(null);
-    setOpenMenuNoteId(null);
-    await fetch(`/api/notes/${noteId}`, { method: "DELETE" }).catch(() => null);
+    try {
+      const res = await fetch(`/api/notes/${noteId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setEditId(null);
+      setUndo({id:noteId,label:"Note deleted"});
+      setNotes(prev => prev.filter(n => n.id !== noteId)
+        .map(n => n.parentId === noteId ? { ...n, parentId: null } : n));
+      setFocusedNoteId(id => id === noteId ? null : id);
+      setOpenMenuNoteId(null);
+    } catch {
+      setToastError("Could not delete note. Refresh and try again.");
+    }
   }
 
   async function handleLogout() {
     await fetch("/api/auth", { method: "DELETE" });
     setAuthenticated(false);
   }
+
+  useEffect(()=>{
+    function shortcut(event:KeyboardEvent) {
+      if (settingsOpen || document.querySelector("dialog[open]")) return;
+      const target=event.target;
+      const typing=target instanceof HTMLElement && (target.isContentEditable || target.matches("input,textarea,select"));
+      if (!typing && !event.metaKey && !event.ctrlKey && !event.altKey && !deleteDialog && !openMenuNoteId) {
+        if (focusedNoteId && event.key==="Escape") { setFocusedNoteId(null);setEditId(null);return; }
+        if (focusedNoteId && event.key.toLowerCase()==="e") {
+          event.preventDefault();
+          document.querySelector<HTMLButtonElement>("[data-edit-note]")?.click();
+          return;
+        }
+        if (!focusedNoteId && (layoutMode==="list" || layoutMode==="reminders") &&
+            ["ArrowDown","ArrowUp","j","k"].includes(event.key)) {
+          const rows=Array.from(document.querySelectorAll<HTMLElement>(".note-row[data-note]"));
+          const index=rows.indexOf(document.activeElement as HTMLElement);
+          const forward=event.key==="ArrowDown" || event.key==="j";
+          if (rows.length) {
+            event.preventDefault();
+            rows[index<0 ? (forward?0:rows.length-1) : Math.min(rows.length-1,Math.max(0,index+(forward?1:-1)))].focus();
+          }
+          return;
+        }
+      }
+      if (event.key==="Escape" && searching) {
+        setSearchQuery(""); setSearching(false);
+      }
+      if (layoutMode==="list" || focusedNoteId || composeHeroMode) return;
+      if (((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==="k") ||
+          (event.key==="/" && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement))) {
+        event.preventDefault();
+        setComposeHeroMode(true);
+      }
+    }
+    window.addEventListener("keydown",shortcut);
+    return ()=>window.removeEventListener("keydown",shortcut);
+  },[settingsOpen,layoutMode,focusedNoteId,composeHeroMode,searching,deleteDialog,openMenuNoteId]);
 
   if (!authenticated) {
     return (
@@ -524,16 +416,30 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
     );
   }
 
-  const aiConfigured = Boolean(
-    settings &&
-      (settings.hasGroqByok ||
-        settings.hasGeminiByok ||
-        settings.hasOpenaiByok ||
-        settings.hasHfByok ||
-        settings.hasSystemKey)
-  );
+  const subscription = settings && settings.engine !== "api" ? settings.engine : null;
+  const reviewing = layoutMode === "review" || layoutMode === "archive";
+  const reminders = reviewNotes.filter(n=>n.remindAt && !n.metadata.isCompleted && !n.remindedAt)
+    .sort((a,b)=>a.remindAt!-b.remindAt!);
+  const showing = layoutMode === "reminders" ? reminders : filteredNotes;
+  const inbox = layoutMode === "list" && activeSpaceTab === "all";
+  const title = layoutMode==="review" ? "Review" : layoutMode==="archive" ? "Archive" :
+    layoutMode==="reminders" ? "Reminders" : spaceMap.get(activeSpaceTab)?.name ?? "Inbox";
+  const reviewCount = visibleProjectNotes.filter(n=>n.spaceId==="ideas" && reviewState(n,clock)==="new").length;
+  function navigate(mode:typeof layoutMode, space="all") {
+    setLayoutMode(mode); setActiveSpaceTab(space); setFocusedNoteId(null);
+    setMobileDrawerOpen(false); setComposeHeroMode(false);
+    setSearchQuery(""); setSearching(false);
+  }
+  function captureNow() {
+    setMobileDrawerOpen(false);
+    if (!focusedNote && !reviewing && layoutMode!=="reminders") {
+      document.querySelector<HTMLTextAreaElement>(".capture textarea")?.focus();
+      return;
+    }
+    setFocusedNoteId(null); setComposeHeroMode(true);
+  }
   const showCenteredHero =
-    !loading && (projectNotes.length === 0 || composeHeroMode) && !focusedNote;
+    !loading && ((projectNotes.length === 0 && inbox && !searching) || composeHeroMode) && !focusedNote;
 
   function renderSpaceIcon(kind: string) {
     if (kind === "tasks") return <CheckSquare className="h-3.5 w-3.5" />;
@@ -561,7 +467,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
         {isOpen && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute right-0 top-8 z-30 w-52 rounded-2xl border border-zinc-200 bg-white p-2 shadow-xl shadow-zinc-200/70"
+            className="absolute right-0 top-8 z-30 max-h-[45dvh] overflow-y-auto w-52 rounded-2xl border border-zinc-200 bg-white p-2 shadow-xl shadow-zinc-200/70"
           >
             <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
               Move to Space
@@ -660,7 +566,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                   }}
                   className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-200"
                 >
-                  Clear
+                  {note.metadata.repeat ? "Stop repeating" : "Clear"}
                 </button>
               )}
             </div>
@@ -704,12 +610,14 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 type="button"
                 onClick={() => {
                   setOpenMenuNoteId(null);
-                  void handlePatchNote(note.id, { action: "reprocess" });
+                  const includeRaw = isRawOnly(note);
+                  if (includeRaw && !confirm("Send this Raw Only note to your AI provider once? It will stay hidden from MCP.")) return;
+                  void handlePatchNote(note.id, { action: "reprocess", includeRaw });
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-zinc-700 hover:bg-zinc-100"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>Re-analyze with AI</span>
+                <span>{isRawOnly(note)?"Analyze once…":"Re-analyze with AI"}</span>
               </button>
               <button
                 type="button"
@@ -734,22 +642,23 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
     );
   }
 
+  const destinations = [
+    {label:"Inbox",Icon:Inbox,action:()=>navigate("list"),current:inbox,count:visibleProjectNotes.length},
+    {label:"Review",Icon:Layers,action:()=>navigate("review","ideas"),current:layoutMode==="review",count:reviewCount},
+    {label:"Tasks",Icon:CheckSquare,action:()=>navigate("list","tasks"),current:layoutMode==="list" && activeSpaceTab==="tasks",count:countsBySpaceInProject.tasks},
+    {label:"Reminders",Icon:Bell,action:()=>navigate("reminders"),current:layoutMode==="reminders",count:projectNotes.filter(n=>(!n.parentId || n.metadata.promotedToSpace || n.metadata.reviewState==="archived") && n.remindAt && !n.remindedAt && !n.metadata.isCompleted).length},
+  ];
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-[#f8f9fa] text-zinc-800 select-none">
-      {/* Sidebar Header */}
-      <div className="flex items-center justify-between px-4 pt-4 pb-2">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-zinc-900 text-xs font-semibold text-white">
-            Z
-          </div>
-          <span className="text-[15px] font-semibold tracking-tight text-zinc-900">
-            ZeroNote
-          </span>
-        </div>
+    <div className="rail flex h-full flex-col select-none">
+      <div className="flex items-center justify-between px-5 py-6">
+        <button onClick={()=>navigate("list")} className="flex items-center gap-2.5">
+          <span className="brand-mark" aria-hidden/>
+          <span className="text-[21px] font-bold tracking-[-.055em]">ZeroNote</span>
+        </button>
         <button
           type="button"
           onClick={() => {
-            setSidebarOpen(false);
+            if (!mobileDrawerOpen) setSidebarOpen(false);
             setMobileDrawerOpen(false);
           }}
           title="Hide sidebar"
@@ -759,24 +668,15 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
         </button>
       </div>
 
-      {/* New Note / Center Prompt Button */}
-      <div className="px-3 py-2">
-        <button
-          type="button"
-          onClick={() => {
-            setFocusedNoteId(null);
-            setComposeHeroMode(true);
-            setMobileDrawerOpen(false);
-          }}
-          className="flex w-full items-center gap-2.5 rounded-full bg-[#e8eef7] px-4 py-2.5 text-xs font-medium text-zinc-900 transition hover:bg-[#dce5f2]"
-        >
-          <SquarePen className="h-4 w-4 text-blue-600" />
-          <span>New Note / Agent</span>
-        </button>
-      </div>
-
-      {/* Scrollable Sidebar Body: Projects + Spaces + Notes */}
-      <div className="flex-1 overflow-y-auto px-3 space-y-4 pb-3">
+      <div className="flex-1 overflow-y-auto px-4 space-y-6 pb-4">
+        <nav aria-label="Workspace" className="space-y-1">
+          <button className="new-note" onClick={captureNow}><SquarePen size={16}/> Capture <kbd>Ctrl K</kbd></button>
+          {destinations.map(({label,Icon,action,current,count})=>
+            <button key={label} aria-current={current?"page":undefined} onClick={action} className="rail-link">
+              <Icon size={17}/>{label}<span>{count || ""}</span>
+            </button>)}
+          <button className="rail-link" aria-current={layoutMode==="archive"?"page":undefined} onClick={()=>navigate("archive")}><Archive size={17}/>Archive</button>
+        </nav>
         {/* 1. Projects Section */}
         <section className="pt-1">
           <div className="mb-1.5 flex items-center justify-between px-1.5">
@@ -845,7 +745,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 <div
                   key={prj.id}
                   onClick={() => {
-                    setActiveProjectId(prj.id);
+                    setActiveProjectId(prj.id); navigate("list");
                     setFocusedNoteId(null);
                     setComposeHeroMode(false);
                   }}
@@ -949,33 +849,14 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           )}
 
           <div className="space-y-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveSpaceTab("all");
-                setFocusedNoteId(null);
-                setComposeHeroMode(false);
-              }}
-              className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs transition ${
-                activeSpaceTab === "all" && !composeHeroMode
-                  ? "bg-zinc-200/80 font-semibold text-zinc-900"
-                  : "text-zinc-600 hover:bg-zinc-200/50"
-              }`}
-            >
-              <span>All</span>
-              <span className="text-[11px] text-zinc-400">
-                {visibleProjectNotes.length}
-              </span>
-            </button>
-
-            {spaces.map((sp) => {
-              const active = activeSpaceTab === sp.id && !composeHeroMode;
+            {spaces.filter(sp=>sp.id!=="tasks").map((sp) => {
+              const active = layoutMode==="list" && activeSpaceTab === sp.id && !composeHeroMode;
               const count = countsBySpaceInProject[sp.id] || 0;
               return (
                 <div
                   key={sp.id}
                   onClick={() => {
-                    setActiveSpaceTab(sp.id);
+                    navigate("list",sp.id);
                     setFocusedNoteId(null);
                     setComposeHeroMode(false);
                   }}
@@ -1019,86 +900,24 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           </div>
         </section>
 
-        {/* 3. Notes List inside Selected Project */}
-        <section className="border-t border-zinc-200/80 pt-3">
-          <div className="mb-2 flex items-center justify-between px-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Notes
-            </span>
-            {focusedNoteId && (
-              <button
-                type="button"
-                onClick={() => setFocusedNoteId(null)}
-                className="text-[11px] font-medium text-blue-600 hover:underline"
-              >
-                List
-              </button>
-            )}
-          </div>
-
-          <div className="relative mb-2">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search..."
-              className="w-full rounded-xl border border-zinc-200/90 bg-white py-1.5 pl-8 pr-2.5 text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-blue-400 focus:outline-none"
-            />
-          </div>
-
-          <div className="space-y-0.5">
-            {filteredNotes.length === 0 ? (
-              <p className="px-2 py-4 text-center text-[11px] text-zinc-400">
-                No notes yet.
-              </p>
-            ) : (
-              filteredNotes.map((n) => {
-                const isSelected = focusedNoteId === n.id;
-                return (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => {
-                      setFocusedNoteId(n.id);
-                      setComposeHeroMode(false);
-                      setMobileDrawerOpen(false);
-                    }}
-                    className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition ${
-                      isSelected
-                        ? "bg-white text-zinc-900 shadow-xs ring-1 ring-zinc-200"
-                        : "text-zinc-700 hover:bg-zinc-200/50"
-                    }`}
-                  >
-                    {n.status === "processing" ? (
-                      <Loader2 className="h-3 w-3 shrink-0 animate-spin text-blue-600" />
-                    ) : n.metadata.isCompleted ? (
-                      <Check className="h-3 w-3 shrink-0 text-emerald-600" />
-                    ) : (
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400" />
-                    )}
-                    <span className="truncate text-xs font-medium">
-                      {n.title || n.rawText}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </section>
       </div>
-
+      <button className="mx-6 mb-4 flex items-center gap-2 py-1 text-xs font-medium text-zinc-600"
+        onClick={()=>{setIntegrations(true);setSettingsOpen(true);setMobileDrawerOpen(false)}}>
+        <span className="brand-seed"/> Integrations
+      </button>
       {/* Sidebar Bottom Controls */}
       <div className="border-t border-zinc-200/80 p-3 flex items-center gap-2">
         <button
           type="button"
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => {setIntegrations(false);setSettingsOpen(true);setMobileDrawerOpen(false)}}
           className="flex flex-1 items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-200/60"
         >
           <Settings className="h-4 w-4 text-blue-600" />
-          <span>Context & AI</span>
+          <span>Settings</span>
         </button>
 
+        <TrashMenu refresh={fetchBootstrap} onError={setToastError} />
+        <BackupMenu refresh={fetchBootstrap} />
         {settings?.passwordProtectionEnabled && (
           <button
             type="button"
@@ -1116,11 +935,11 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
   return (
     <div
       onClick={() => setOpenMenuNoteId(null)}
-      className="flex h-screen w-full overflow-hidden bg-white text-zinc-900"
+      className="workspace flex h-dvh w-full overflow-hidden text-zinc-900"
     >
       {/* Desktop Left Sidebar */}
       {sidebarOpen && (
-        <aside className="hidden md:block w-72 shrink-0 border-r border-zinc-200/80">
+        <aside className="hidden md:block w-[244px] shrink-0 border-r border-zinc-200/80">
           {sidebarContent}
         </aside>
       )}
@@ -1139,154 +958,28 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
       )}
 
       {/* Center Clean White Canvas */}
-      <div className="flex flex-1 flex-col min-w-0 h-full bg-white">
-        {/* Ultra-minimal Top Header */}
-        <header className="flex items-center justify-between gap-2 px-5 py-3.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {!sidebarOpen && (
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(true)}
-                title="Open sidebar"
-                className="hidden md:flex rounded-full p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-              >
-                <PanelLeftOpen className="h-4 w-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setMobileDrawerOpen(true)}
-              className="md:hidden rounded-full p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className={`h-2 w-2 shrink-0 rounded-full ${
-                  PROJECT_DOT_COLORS[activeProject.color] ||
-                  PROJECT_DOT_COLORS.emerald
-                }`}
-              />
-              <span className="truncate text-sm font-semibold text-zinc-900">
-                {activeProject.name}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {!showCenteredHero && !focusedNote && (
-              <button
-                type="button"
-                onClick={() =>
-                  setLayoutMode((m) => (m === "agile" ? "list" : "agile"))
-                }
-                title="Switch between classic List and Agile Trial Board"
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                  layoutMode === "agile"
-                    ? "bg-blue-600 text-white"
-                    : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900"
-                }`}
-              >
-                <Kanban className="h-3 w-3" />
-                <span>{layoutMode === "agile" ? "List" : "Agile"}</span>
-              </button>
-            )}
-            {!showCenteredHero &&
-              !focusedNote &&
-              layoutMode === "list" &&
-              filteredNotes.length > 0 && (
-              <div className="inline-flex items-center rounded-full bg-zinc-100 p-0.5 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setViewMode("ai")}
-                  className={`rounded-full px-2.5 py-1 font-medium transition ${
-                    viewMode === "ai"
-                      ? "bg-white text-zinc-900 shadow-xs"
-                      : "text-zinc-500 hover:text-zinc-800"
-                  }`}
-                >
-                  Summary
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("titles")}
-                  className={`rounded-full px-2.5 py-1 font-medium transition ${
-                    viewMode === "titles"
-                      ? "bg-white text-zinc-900 shadow-xs"
-                      : "text-zinc-500 hover:text-zinc-800"
-                  }`}
-                >
-                  Titles
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("raw")}
-                  className={`rounded-full px-2.5 py-1 font-medium transition ${
-                    viewMode === "raw"
-                      ? "bg-white text-zinc-900 shadow-xs"
-                      : "text-zinc-500 hover:text-zinc-800"
-                  }`}
-                >
-                  Raw Inputs
-                </button>
-              </div>
-            )}
-            {hasProcessingNotes && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-[11px] font-medium text-blue-700">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Agent running
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-              <span className="hidden sm:inline">
-                {settings?.preferByok &&
-                (settings.hasGroqByok ||
-                  settings.hasGeminiByok ||
-                  settings.hasOpenaiByok ||
-                  settings.hasHfByok)
-                  ? `${
-                      settings.activeProvider === "groq"
-                        ? "Groq"
-                        : settings.activeProvider === "openai"
-                          ? "OpenAI"
-                          : settings.activeProvider === "huggingface"
-                            ? "Hugging Face"
-                            : "Gemini"
-                    } • BYOK`
-                  : `Free • ${usageStats.freeCreditsRemaining}/${usageStats.freeCreditsLimit}`}
-              </span>
-            </button>
-          </div>
+      <div className="flex flex-1 flex-col min-w-0 h-full">
+        <header className="topline">
+          <button aria-label="Open navigation" className="md:hidden" onClick={()=>setMobileDrawerOpen(true)}><Menu size={20}/></button>
+          {!sidebarOpen && <button aria-label="Show sidebar" className="hidden md:block" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
+          <span className="brand-mark md:hidden" role="img" aria-label="ZeroNote"/>
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{activeProject.name}</span>
+          {hasProcessingNotes && <Loader2 className="animate-spin" size={15}/>}
+          <button title="Search" aria-label="Search" onClick={()=>{setSearching(!searching);setSearchQuery("");setFocusedNoteId(null);setComposeHeroMode(false)}}><Search size={17}/></button>
+          <TaskPicker refresh={fetchBootstrap}/>
+          {!sidebarOpen && layoutMode!=="list" && <button className="hidden md:block" title="Capture" onClick={captureNow}><SquarePen size={16}/></button>}
+          {!sidebarOpen && <button className="hidden md:block" aria-label="Settings" onClick={()=>{setIntegrations(false);setSettingsOpen(true)}}><Settings size={17}/></button>}
         </header>
-
-        {/* API Key Banner / Toast Error */}
-        <div className="mx-auto w-full max-w-3xl px-5 space-y-2">
-          {settings && !aiConfigured && (
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-left text-xs text-amber-900 hover:bg-amber-50"
-            >
-              <span className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>
-                  Connect a Groq (free tier), Gemini, or OpenAI API key in{" "}
-                  <strong>Context & AI</strong> to enable AI summaries and voice
-                  transcription.
-                </span>
-              </span>
-              <span className="shrink-0 rounded-full bg-amber-200/70 px-3 py-1 font-semibold text-amber-900">
-                Connect →
-              </span>
-            </button>
-          )}
-
+        <div className="mx-auto w-full max-w-[824px] px-5 space-y-2">
+          {searching && <label className="my-2 flex items-center gap-3 border-b border-zinc-300 pb-2">
+            <Search size={16}/><input type="search" autoFocus placeholder={"Search "+title.toLowerCase()+"…"} aria-label="Search notes"
+              className="w-full bg-transparent text-sm outline-none" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)}/>
+            <button aria-label="Close search" onClick={()=>{setSearching(false);setSearchQuery("")}}><X size={18}/></button>
+          </label>}
+          <OfflineQueue refresh={fetchBootstrap} />
+          {repeatNotice && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2 text-xs text-emerald-800">
+            {repeatNotice}
+          </p>}
           {toastError && (
             <div className="flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-800">
               <span>{toastError}</span>
@@ -1297,41 +990,66 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           )}
         </div>
 
+        {!focusedNote && !showCenteredHero && !loading &&
+          <div className="page-heading">
+            <h1 className="font-editorial">{title}</h1>
+            {layoutMode==="review" && <select value={activeSpaceTab} aria-label="Review space" onChange={e=>setActiveSpaceTab(e.target.value)}>
+              <option value="all">All spaces</option>
+              {spaces.map(sp=><option key={sp.id} value={sp.id}>{sp.name}</option>)}
+            </select>}
+            {!reviewing && <label className="display-mode"><SlidersHorizontal size={14}/>
+              <select aria-label="Display notes" value={viewMode} onChange={e=>setViewMode(e.target.value as typeof viewMode)}>
+                <option value="ai">Summary</option><option value="titles">Titles</option><option value="raw">Raw inputs</option>
+              </select></label>}
+            {reviewing && !sidebarOpen && <button onClick={()=>navigate("list")} className="text-sm">Inbox</button>}
+          </div>}
+        {reviewing && (
+          <div className={focusedNote || showCenteredHero ? "hidden" : "flex-1 overflow-y-auto px-5 pb-4"}>
+            <div className="mx-auto max-w-[784px]">
+              <Review key={JSON.stringify([layoutMode,activeProject.id, activeSpaceTab, searchQuery])}
+                now={clock} archive={layoutMode==="archive"} notes={reviewNotes} open={setFocusedNoteId} projectId={activeProject.id}
+                projectNotes={projectNotes} refresh={fetchBootstrap}
+                provider={subscription ?? (settings?.preferByok && ({
+                  gemini: settings.hasGeminiByok, groq: settings.hasGroqByok,
+                  huggingface: settings.hasHfByok, openai: settings.hasOpenaiByok,
+                })[settings.activeProvider] ? settings.activeProvider : undefined)}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Center Main Content */}
         {showCenteredHero ? (
-          /* Gemini-style Centered Hero Prompt Screen */
+          /* First capture */
           <main className="flex flex-1 flex-col items-center justify-center px-5 pb-14">
             <div className="w-full max-w-2xl space-y-7">
-              <div className="text-center space-y-2">
-                <h2 className="font-editorial text-4xl sm:text-5xl tracking-tight text-zinc-900">
-                  {activeProject.name}
-                </h2>
-                <p className="text-sm text-zinc-500 max-w-md mx-auto">
-                  {activeProject.description ||
-                    "Drop a single word, half-baked task, or voice memo — the background agent researches and organizes it for you."}
+              <div className="space-y-3 text-center">
+                <span className="brand-mark mx-auto block" aria-hidden/>
+                <h2 className="font-editorial text-5xl">{projectNotes.length ? "Capture a note" : "What’s on your mind?"}</h2>
+                <p className="mx-auto max-w-sm text-sm leading-relaxed text-zinc-600">
+                  {projectNotes.length ? "Saving to "+activeProject.name : "Write an idea or try “Call Sam tomorrow at 9am”. ZeroNote will pick up the reminder."}
                 </p>
               </div>
-
-              <CaptureBar
+              <CaptureBar voiceDisabled={!!subscription}
                 activeProjectId={activeProject.id}
                 activeProjectName={activeProject.name}
                 spaces={spaces}
-                activeSpaceId={activeSpaceTab}
+                activeSpaceId={reviewing ? "all" : activeSpaceTab}
                 onNoteCreated={(newNote) => {
-                  setNotes((prev) => [newNote, ...prev]);
+                  setNotes((prev) => [newNote, ...prev.filter(n => n.id !== newNote.id)]);
                   setComposeHeroMode(false);
                 }}
                 onError={(msg) => setToastError(msg)}
               />
 
-              {visibleProjectNotes.length > 0 && (
+              {composeHeroMode && (
                 <div className="text-center">
                   <button
                     type="button"
                     onClick={() => setComposeHeroMode(false)}
                     className="text-xs text-zinc-500 hover:text-zinc-900 underline underline-offset-4"
                   >
-                    Back to {visibleProjectNotes.length} note(s) in this project
+                    Back to {title}
                   </button>
                 </div>
               )}
@@ -1350,7 +1068,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                       className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
-                      <span>{activeProject.name}</span>
+                      <span>{title}</span>
                     </button>
                     {focusedBreadcrumbs.slice(0, -1).map((crumb) => (
                       <span
@@ -1458,6 +1176,13 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                   </div>
                 )}
 
+                <NoteEditor key={focusedNote.id} note={focusedNote}
+                  initialEdit={editId===focusedNote.id}
+                  onSave={(updated,token)=>{
+                    setUndo({id:updated.id,token,label:"Changes saved"});
+                    setNotes(prev=>prev.map(n=>n.id===updated.id ? updated : n));
+                  }}/>
+
                 {focusedNote.metadata.showRawOnly || viewMode === "raw" ? (
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 text-xs text-zinc-500">
@@ -1507,12 +1232,12 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                     </div>
 
                     <div className="flex items-start gap-3">
-                      {spaceMap.get(focusedNote.spaceId)?.kind === "tasks" && (
+                      {(spaceMap.get(focusedNote.spaceId)?.kind === "tasks" || !!focusedNote.remindAt) && (
                         <button
                           type="button"
                           onClick={() =>
                             void handlePatchNote(focusedNote.id, {
-                              toggleCompleted: true,
+                              toggleCompleted: true, occurrence: activeOccurrence(focusedNote.metadata.repeat, focusedNote.remindAt),
                             })
                           }
                           className={`mt-2 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
@@ -1528,7 +1253,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                       )}
 
                       <h1
-                        className={`font-editorial text-3xl sm:text-4xl leading-tight ${
+                        className={`min-w-0 break-words font-editorial text-3xl sm:text-4xl leading-tight ${
                           focusedNote.metadata.isCompleted
                             ? "line-through text-zinc-400"
                             : "text-zinc-900"
@@ -1624,23 +1349,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                     <div className="border-t border-zinc-100 pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
                       <span>Raw input: &ldquo;{focusedNote.rawText}&rdquo;</span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {focusedNote.remindAt && !focusedNote.remindedAt ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handlePatchNote(focusedNote.id, {
-                                remindAt: null,
-                              })
-                            }
-                            title="Click to clear reminder"
-                            className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
-                          >
-                            <Bell className="h-3 w-3" />
-                            <span>
-                              {formatReminderLabel(focusedNote.remindAt)} ×
-                            </span>
-                          </button>
-                        ) : (
+                        {!focusedNote.remindAt && !focusedNote.metadata.isCompleted && (
                           <>
                             <button
                               type="button"
@@ -1667,16 +1376,37 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                             </button>
                           </>
                         )}
-                        {focusedNote.providerUsed === "raw-only" && (
-                          <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] text-zinc-500">
-                            Raw Only
-                          </span>
-                        )}
                       </div>
                     </div>
                   </div>
                 )}
 
+                <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-600">
+                  <NotionExport refresh={fetchBootstrap} key={focusedNote.id} notes={[focusedNote]}/>
+                        {isRawOnly(focusedNote) ? (
+                          <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] text-zinc-500">
+                            Raw Only · Hidden from MCP
+                          </span>
+                        ) : (
+                          settings?.mcpHiddenProjects.includes(focusedNote.projectId) ? <span>Project hidden from MCP</span> :
+                          <label className="flex items-center gap-2 text-zinc-600">
+                            <input type="checkbox" checked={!hiddenFromMcp(focusedNote)}
+                              onChange={e=>void handlePatchNote(focusedNote.id,{hideFromMcp:!e.target.checked})}/>
+                            Allow MCP access
+                          </label>
+                        )}
+                </div>
+                {focusedNote.metadata.mergedFrom && <details className="text-sm">
+                  <summary className="cursor-pointer font-medium">Original ideas · {focusedNote.metadata.mergedFrom.length}</summary>
+                  {focusedNote.metadata.mergedFrom.map(id=>{
+                    const original=noteMap.get(id);
+                    return <button key={id} disabled={!original} onClick={()=>setFocusedNoteId(id)}
+                      className="block w-full truncate py-2 text-left text-blue-700 disabled:text-zinc-400">
+                      {original?.title || original?.rawText || "Original unavailable"}
+                    </button>;
+                  })}
+                </details>}
+                <Related note={focusedNote} notes={visibleProjectNotes} open={setFocusedNoteId} />
                 {/* Nested Comments / Sub-notes Section */}
                 <section className="border-t border-zinc-200/80 pt-6 space-y-4">
                   <div className="flex items-center gap-2 text-zinc-700">
@@ -1722,7 +1452,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     void handlePatchNote(child.id, {
-                                      toggleCompleted: true,
+                                      toggleCompleted: true, occurrence: activeOccurrence(child.metadata.repeat, child.remindAt),
                                     });
                                   }}
                                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
@@ -1734,7 +1464,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                   {childDone && <Check className="h-3 w-3" />}
                                 </button>
                               ) : (
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-300 group-hover:bg-blue-500" />
+                                <CornerDownRight size={15} className="text-zinc-400"/>
                               )}
 
                               <div className="min-w-0 flex-1">
@@ -1811,49 +1541,17 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
               </div>
             </main>
 
-            <div className="px-5 pb-5 pt-2 bg-gradient-to-t from-white via-white to-transparent">
+            <div className="dock">
               <div className="mx-auto w-full max-w-2xl">
-                <CaptureBar
+                <CaptureBar voiceDisabled={!!subscription}
                   activeProjectId={activeProject.id}
                   activeProjectName={activeProject.name}
                   spaces={spaces}
-                  activeSpaceId={activeSpaceTab}
+                  activeSpaceId={reviewing ? "all" : activeSpaceTab}
                   parentNoteId={focusedNote.id}
                   parentNoteTitle={focusedNote.title || focusedNote.rawText}
                   onNoteCreated={(newNote) => {
-                    setNotes((prev) => [newNote, ...prev]);
-                  }}
-                  onError={(msg) => setToastError(msg)}
-                />
-              </div>
-            </div>
-          </>
-        ) : layoutMode === "agile" ? (
-          /* Agile Trial Mode (Kanban Board + Weekly Sprint) */
-          <>
-            <main className="flex-1 overflow-y-auto px-5 py-4">
-              <AgileBoard
-                projectId={activeProject.id}
-                projectName={activeProject.name}
-                notes={projectNotes}
-                spaces={spaces}
-                sprints={sprints}
-                onSelectNote={(id) => setFocusedNoteId(id)}
-                onPatchNote={handlePatchNote}
-                onSprintsChanged={fetchBootstrap}
-                onError={(msg) => setToastError(msg)}
-              />
-            </main>
-
-            <div className="px-5 pb-5 pt-2 bg-gradient-to-t from-white via-white to-transparent">
-              <div className="mx-auto w-full max-w-3xl">
-                <CaptureBar
-                  activeProjectId={activeProject.id}
-                  activeProjectName={activeProject.name}
-                  spaces={spaces}
-                  activeSpaceId={activeSpaceTab}
-                  onNoteCreated={(newNote) => {
-                    setNotes((prev) => [newNote, ...prev]);
+                    setNotes((prev) => [newNote, ...prev.filter(n => n.id !== newNote.id)]);
                   }}
                   onError={(msg) => setToastError(msg)}
                 />
@@ -1863,39 +1561,27 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
         ) : (
           /* Clean Sectioned List View */
           <>
-            <main className="flex-1 overflow-y-auto px-5 py-3">
-              <div className="mx-auto w-full max-w-3xl space-y-8 pb-4">
+            <main key={title} hidden={reviewing} className="flex-1 overflow-y-auto px-5 pb-4">
+              <div className="mx-auto w-full max-w-[784px] space-y-8 pb-4">
                 {loading ? (
                   <div className="flex items-center justify-center py-16 text-zinc-400">
                     <Loader2 className="h-5 w-5 animate-spin" />
                   </div>
-                ) : filteredNotes.length === 0 ? (
+                ) : showing.length === 0 ? (
                   <div className="py-16 text-center text-sm text-zinc-400">
-                    No notes in this space yet. Capture one below.
+                    {searchQuery.trim() ? "No matching notes." : layoutMode==="reminders" ? "No pending reminders. Add a time to a note to schedule one." : "No notes here yet."}
                   </div>
                 ) : (
-                  groupedSections.map(({ space: sp, items }) => {
-                    const isTaskSpace = sp.kind === "tasks";
-                    const isResourceSpace = sp.kind === "resources";
-
-                    return (
-                      <section key={sp.id} className="space-y-1">
-                        <div className="flex items-center justify-between border-b border-zinc-200/80 pb-2">
-                          <div className="flex items-center gap-2 text-zinc-800">
-                            <span className="text-zinc-400">
-                              {renderSpaceIcon(sp.kind)}
-                            </span>
-                            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-600">
-                              {sp.name}
-                            </h2>
-                            <span className="font-mono text-[11px] text-zinc-400">
-                              {items.length}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="divide-y divide-zinc-100">
-                          {items.map((note) => {
+                  <section>
+                    <div className="list-label">
+                      <span>{searchQuery ? "Results" : layoutMode==="reminders" ? "Upcoming" : "Recent notes"}</span>
+                      <span>{showing.length}</span>
+                    </div>
+                    <div>
+                      {showing.map(note=>{
+                            const sp = spaceMap.get(note.spaceId);
+                            const isTaskSpace = sp?.kind==="tasks";
+                            const isResourceSpace = sp?.kind==="resources";
                             const isDone = Boolean(note.metadata.isCompleted);
                             const isRaw =
                               viewMode === "raw" ||
@@ -1904,17 +1590,27 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                             return (
                               <div
                                 key={note.id}
-                                onClick={() => setFocusedNoteId(note.id)}
-                                className="group flex cursor-pointer items-center justify-between gap-3 py-2.5 px-2 -mx-2 rounded-xl transition hover:bg-zinc-50"
+                                data-note={note.id}
+                                onClick={() => {setEditId(null);setFocusedNoteId(note.id);}}
+                                onKeyDown={e=>{
+                                  if (e.target!==e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+                                  if (e.key==="Enter" || e.key==="e") {
+                                    e.preventDefault();
+                                    setEditId(e.key==="e"?note.id:null);
+                                    setFocusedNoteId(note.id);
+                                  }
+                                }}
+                                tabIndex={0}
+                                className="note-row group"
                               >
                                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                                  {isTaskSpace ? (
+                                  {isTaskSpace || note.remindAt ? (
                                     <button
                                       type="button"
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         void handlePatchNote(note.id, {
-                                          toggleCompleted: true,
+                                          toggleCompleted: true, occurrence: activeOccurrence(note.metadata.repeat, note.remindAt),
                                         });
                                       }}
                                       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
@@ -1926,7 +1622,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                       {isDone && <Check className="h-3 w-3" />}
                                     </button>
                                   ) : (
-                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-300 group-hover:bg-blue-500" />
+                                    <span className="note-symbol" data-kind={sp?.kind}>{renderSpaceIcon(sp?.kind ?? "custom")}</span>
                                   )}
 
                                   <div className="min-w-0 flex-1">
@@ -1976,7 +1672,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                       {note.remindAt && !note.remindedAt && (
                                         <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
                                           <Bell className="h-2.5 w-2.5" />
-                                          {formatReminderLabel(note.remindAt)}
+                                          {note.metadata.repeat && `↻ ${note.metadata.repeat.label} · `}{formatReminderLabel(note.remindAt)}
                                         </span>
                                       )}
 
@@ -2040,6 +1736,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                 </div>
 
                                 <div className="flex shrink-0 items-center gap-1 opacity-60 group-hover:opacity-100">
+                                  {isRawOnly(note) && <span title="Raw Only · Hidden from MCP" className="hidden text-xs sm:inline">Raw Only</span>}
+                                  {!note.remindAt && <time className="note-time">{new Date(note.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</time>}
                                   {note.suggestedSpace && (
                                     <button
                                       type="button"
@@ -2062,34 +1760,44 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                           })}
                         </div>
                       </section>
-                    );
-                  })
                 )}
               </div>
             </main>
 
-            {/* Docked Gemini-style Center Prompt Box */}
-            <div className="px-5 pb-5 pt-2 bg-gradient-to-t from-white via-white to-transparent">
-              <div className="mx-auto w-full max-w-3xl">
-                <CaptureBar
+            {layoutMode==="list" && <div className="dock">
+              <div className="mx-auto w-full max-w-[784px]">
+                <CaptureBar voiceDisabled={!!subscription}
                   activeProjectId={activeProject.id}
                   activeProjectName={activeProject.name}
                   spaces={spaces}
-                  activeSpaceId={activeSpaceTab}
+                  activeSpaceId={reviewing ? "all" : activeSpaceTab}
                   onNoteCreated={(newNote) => {
-                    setNotes((prev) => [newNote, ...prev]);
+                    setNotes((prev) => [newNote, ...prev.filter(n => n.id !== newNote.id)]);
                   }}
                   onError={(msg) => setToastError(msg)}
                 />
               </div>
-            </div>
+            </div>}
           </>
         )}
+        {!focusedNote && !showCenteredHero && <nav className="bottom-nav md:hidden" aria-label="Mobile workspace">
+          {destinations.map(({label,Icon,action,current},i)=>
+            <button key={label} onClick={action} aria-current={current?"page":undefined} style={{gridColumn:i<2?i+1:i+2}}>
+              <Icon size={18}/>{label}
+            </button>)}
+          <button className="mobile-add" aria-label="Capture" onClick={captureNow}><Plus size={21}/></button>
+        </nav>}
       </div>
+
+      {undo && <div role="status" className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 whitespace-nowrap rounded-lg bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg">
+        {undo.label}<button type="button" className="underline" onClick={undoLast}>Undo</button>
+        <button type="button" aria-label="Dismiss undo" onClick={()=>setUndo(null)}>×</button>
+      </div>}
 
       {settingsOpen && settings && (
         <SettingsModal
           settings={settings}
+          projects={projects} integrations={integrations}
           usageStats={usageStats}
           onClose={() => setSettingsOpen(false)}
           onSaved={(updated) => {

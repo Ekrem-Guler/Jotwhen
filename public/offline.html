@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline capture · ZeroNote</title>
+<style>
+body{max-width:32rem;margin:12vh auto;padding:1.5rem;font:16px/1.5 system-ui;color:#232936}
+textarea{font:inherit;border:1px solid #ced6e5;background:#f4f7fc;box-sizing:border-box;width:100%;border-radius:18px;padding:1rem}
+button,a{font:inherit;display:inline-block;margin:1rem 1rem 0 0;color:#215ac8}
+button{background:#215ac8;color:white;border:0;border-radius:12px;padding:.6rem 1rem}
+</style>
+<h1>ZeroNote · Offline</h1>
+<p>Save text on this device. Open ZeroNote when connected to sync to General. AI is off here. Reminders start syncing when you reconnect.</p>
+<form><textarea autofocus required maxlength="500" rows="6" aria-label="Note" placeholder="Capture a thought…"></textarea>
+<button>Save offline</button><a href="/">Reconnect</a><p role="status"></p></form>
+<script>
+const field=document.querySelector("textarea"), statusLine=document.querySelector("[role=status]"), button=document.querySelector("button");
+document.querySelector("form").onsubmit=event=>{
+  event.preventDefault();
+  const text=field.value.trim();
+  if (!text || button.disabled) return;
+  button.disabled=true;
+  const fail=()=>{button.disabled=false;statusLine.textContent="Unable to save locally. Copy your note before leaving."};
+  try {
+    const id=crypto.randomUUID(), capturedAt=Date.now();
+    const json=JSON.stringify({id,capturedAt,text,mode:"raw",useAi:false,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+    const open=indexedDB.open("zeronote-outbox",1);
+    open.onupgradeneeded=()=>open.result.createObjectStore("captures",{keyPath:"id"});
+    open.onerror=fail;
+    open.onsuccess=()=>{
+      const db=open.result;
+      const tx=db.transaction("captures","readwrite");
+      tx.onabort=fail;
+      tx.oncomplete=()=>{
+        if(field.value.trim()===text) field.value="";
+        button.disabled=false;
+        field.focus();
+        statusLine.textContent="Saved locally. Waiting to sync.";
+      };
+      tx.objectStore("captures").put({id,capturedAt,json});
+      db.close();
+    };
+  } catch {fail()}
+};
+async function reconnect() {
+  if (field.value || button.disabled || document.hidden) return;
+  try {
+    const response=await fetch("/sw.js",{method:"HEAD",cache:"no-store"});
+    if (response.ok && !field.value && !button.disabled) location.reload();
+  } catch { /* Keep the form open. */ }
+}
+window.ononline=reconnect;
+setInterval(reconnect,15000);
+</script></html>

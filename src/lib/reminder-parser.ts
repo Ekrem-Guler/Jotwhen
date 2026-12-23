@@ -1,78 +1,360 @@
-/**
- * Lightweight natural-language reminder parser (Turkish & English).
- * Extracts explicit reminder times like:
- * - "15 dk sonra hatırlat", "3 saat sonra", "2 gün sonra"
- * - "in 15 minutes", "in 3 hours", "in 30m", "in 2h"
- * - "yarın 14:30", "bugün 18:00", "tomorrow 10:00", "at 17:30"
- */
+import { parse } from "chrono-node/en";
+import { Temporal } from "@js-temporal/polyfill";
+import { localTime, nextOccurrence, type RepeatRule } from "./recurrence";
 
-export function parseNaturalReminderMs(
-  text: string,
-  nowMs = Date.now()
-): number | null {
-  const lower = text.toLowerCase();
+type Schedule = { at: number; repeat?: RepeatRule };
+const weekdays = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
+const dayPattern = weekdays.join("|");
+const months = "january february march april may june july august september october november december".split(" ");
+const numbers = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+const tr: Record<string,string> = {
+  pazartesi:"monday", sali:"tuesday", carsamba:"wednesday", persembe:"thursday",
+  cuma:"friday", cumartesi:"saturday", pazar:"sunday",
+  yarin:"tomorrow", bugun:"today", sabah:"morning", aksam:"evening", oglen:"noon",
+  her:"every", gun:"day", hafta:"week", ay:"month", yil:"year", saat:"hour",
+  saniye:"seconds", sn:"seconds", dk:"minutes", dakika:"minutes", hatirlat:"remind me",
+  bir:"one", iki:"two", uc:"three", dort:"four", bes:"five", alti:"six", yedi:"seven",
+  sekiz:"eight", dokuz:"nine", on:"ten",
+};
 
-  // 1. Relative Turkish: "3 saat sonra", "15 dk sonra", "5 dakikaya", "2 saate", "20 dk'ya"
-  const trRel = lower.match(
-    /(\d+)\s*(saniye|sn|dakika|dk|saat|gün|gun)(?:\s*sonra|['’]?(?:ya|ye|a|e)\b)/i
-  );
-  if (trRel) {
-    const amount = Number(trRel[1]);
-    const unit = trRel[2]!;
-    if (Number.isFinite(amount) && amount > 0) {
-      if (unit === "saniye" || unit === "sn") return nowMs + amount * 1_000;
-      if (unit === "dakika" || unit === "dk") return nowMs + amount * 60_000;
-      if (unit === "saat") return nowMs + amount * 3_600_000;
-      if (unit === "gün" || unit === "gun") return nowMs + amount * 86_400_000;
+function normalize(input: string) {
+  let s = input.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replaceAll("ı","i")
+    .replace(/[’']/g,"'").replace(/https?:\/\/\S+/g," ")
+    .replace(/\b([01]?\d|2[0-3])\s+([0-5]\d)'?(?:da|ta|de|te)\b/g,"at $1:$2")
+    .replace(/\b(\d+)\s*(dk|sn|dakika|saniye|saat|gun|hafta|ay|yil)(?:'?(?:ya|ye|a|e)|\s+sonra)\b/g," in $1 $2 ")
+    .replace(/\b(\d+)\s*(dk|sn|dakika|saniye|saat|gun|hafta|ay|yil)(?:te|ta|de|da) bir\b/g,"every $1 $2")
+    .replace(/\b(?:her )?hafta ici\b/g,"every weekday").replace(/\bher hafta sonu\b/g,"every weekend")
+    .replace(/\b(?:her )?ayin (\d+)'?(?:inde|inda|sinde|sinda)\b/g,"every month on the $1")
+    .replace(/\bgelecek hafta\b/g,"next week").replace(/\bobur gun\b/g,"day after tomorrow")
+    .replace(/\bogleden sonra\b/g,"afternoon").replace(/\bgece yarisi\b/g,"midnight")
+    .replace(/\b(bir bucuk|yarim) saat sonra\b/g,(_,n) => n === "yarim" ? "in 30 minutes" : "in 90 minutes")
+    .replace(/\b(bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on) (saat|dakika|gun|hafta) sonra\b/g,"in $1 $2")
+    .replace(/\bsaat (?=\d)/g,"at ")
+    .replace(/\b(\d{1,2})(?:[.:](\d{2}))?'?(?:de|da|te|ta)\b/g,(_,h,m) => "at "+h+":"+(m || "00"))
+    .replace(/\b(iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on)(?:de|da|te|ta)\b/g,(_,n) => "at "+numbers.indexOf(tr[n]))
+    .replace(/\b[a-z]+\b/g,w => w === "on" ? w : tr[w] ?? w)
+    .replace(/\b(twenty|thirty|forty|fifty)(?:[ -](one|two|three|four|five|six|seven|eight|nine))?(?= (?:minutes?|seconds?|hours?|days?))/g,
+      (_,t,u) => String(({twenty:20,thirty:30,forty:40,fifty:50} as Record<string,number>)[t] + (u ? numbers.indexOf(u) : 0)))
+    .replace(/\b[a-z]+(?= (?:minutes?|seconds?|hours?|days?|weeks?|months?|years?|business days?)\b)/g,
+      w => numbers.indexOf(w)>0 ? String(numbers.indexOf(w)) : w)
+    .replace(/\b(half (?:an? )?hour|30 mins?)\b/g,"30 minutes")
+    .replace(/\b(one|an?|1) (?:hour and a half|and a half hours?)\b/g,"90 minutes")
+    .replace(/\b(?:a )?quarter (?:of )?(?:an? )?hour\b/g,"15 minutes")
+    .replace(/\b(?:a|an) (minute|hour|day|week|month|year)\b/g,"1 $1")
+    .replace(/\bremind me (\d+\s*(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?|mins?|hrs?|[smhd]))\b/g,"remind me in $1")
+    .replace(/\b(?:at )?(\d{1,2})(:\d\d)? in the (morning|afternoon|evening)\b/g,
+      (_,h,m,part) => h+(m ?? "")+(part === "morning" ? "am" : "pm"))
+    .replace(/\b(?:half past|quarter past|quarter to) (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})(?=\b|am|pm)/g,
+      (full,h) => {
+        const hour = (+h || numbers.indexOf(h));
+        return full.startsWith("quarter to") ? ((hour+10)%12+1)+":45" : hour+(full.startsWith("half") ? ":30" : ":15");
+      })
+    .replace(/\bat (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g,(_,h) => "at "+numbers.indexOf(h))
+    .replace(/\b(?:every|each) other\b/g,"every 2")
+    .replace(/\beach\b/g,"every").replace(/\bevery (?:work|business) ?days?\b/g,"every weekday")
+    .replace(/\b(?:end of (?:the )?(?:work ?day|day)|eod|cob)\b/g,"at 5pm")
+    .replace(/\b(?:tmrw|tmr|tmw)\b/g,"tomorrow")
+    .replace(/\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b\.?/g,(_,w) => weekdays.find(d => d.startsWith(w))!)
+    .replace(new RegExp("\\b("+dayPattern+")s\\b","g"), "every $1")
+    .replace(/\b(?:every )?monday (?:to|through|-) friday\b|\b(?:every )?monday[-–]friday\b/g,"every weekday")
+    .replace(/\b(?:on )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?=,? (?:and )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)/g,"every $1")
+    .replace(new RegExp("\\bnext week (?:on )?("+dayPattern+")\\b","g"),"next $1")
+    .replace(/\bevery every\b/g,"every")
+    .replace(/\bevery (morning|evening|afternoon|night)\b/g,"every day $1")
+    .replace(/\b(new york|los angeles|london|berlin|istanbul|tokyo) time\b/g,
+      (_,city) => ({"new york":"et","los angeles":"pt",london:"uk",berlin:"cet",istanbul:"trt",tokyo:"jst"} as Record<string,string>)[city])
+    .replace(/\b(a|p)\.m\./g,"$1m")
+    .replace(/\s+/g," ").trim();
+  s = s.replace(/\b(morning|evening|afternoon|tonight) (?:at )?(\d{1,2})(:\d{2})?\b(?!\s*(?:am|pm)|:)/g,
+    (full,part,h,m) => +h > 12 ? full : "at "+h+(m ?? "")+(part === "morning" ? "am" : "pm"));
+  return s;
+}
+
+function timeOfDay(s: string) {
+  const m = s.match(/\b(?:at\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b|\b(?:at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b|\bat (\d{1,2})\b/);
+  if (m) {
+    let h = Number(m[1] ?? m[4] ?? m[6]);
+    const min = Number(m[2] ?? m[5] ?? 0);
+    if (m[3]) {
+      if (h < 1 || h > 12) return null;
+      h = h % 12 + (m[3] === "pm" ? 12 : 0);
+    }
+    if (h > 23 || min > 59) return null;
+    return { hour:h, minute:min };
+  }
+  const word = s.match(/\b(noon|midday|midnight|morning|afternoon|evening|tonight|night)\b/)?.[1];
+  if (!word) return null;
+  return { hour: ({ noon:12, midday:12, midnight:0, morning:9, afternoon:14, evening:18, tonight:20, night:20 } as Record<string,number>)[word], minute:0 };
+}
+
+function repeatSchedule(text: string, now: Temporal.ZonedDateTime): Schedule | null {
+  let s = text.replace(/\bevery quarter\b/g,"every 3 months")
+    .replace(/\bevery (\d+)(?:st|nd|rd|th) of (?:the )?month\b/g,"every month on $1")
+    .replace(/\b(?:on )?the (\d+)(?:st|nd|rd|th) (?:of )?each month\b/g,"every month on $1")
+    .replace(/\bweekly on\b/g,"every").replace(/\bbiweekly\b/g,"every 2 weeks")
+    .replace(/\bfortnightly\b/g,"every 2 weeks").replace(/\bquarterly\b/g,"every 3 months")
+    .replace(/\b(hourly|daily|weekly|monthly|yearly|annually)\b/g,w =>
+      "every "+({hourly:"hour",daily:"day",weekly:"week",monthly:"month",yearly:"year",annually:"year"} as Record<string,string>)[w])
+    .replace(/\bevery (\w+)\b/g, (full,n) => numbers.indexOf(n)>0 ? "every "+numbers.indexOf(n) : full)
+    .replace(/\bevery (morning|afternoon|evening|night)\b/g,"every day $1")
+    .replace(/\b(weekdays|weekends)\b/g,"every $1")
+    .replace(/\b(\d+)(?:st|nd|rd|th) of every month\b/g,"every month on $1")
+    .replace(/\blast day of every month\b/g,"every month on last day");
+  const clock = timeOfDay(s);
+  if (!clock && !/\b(every|each|remind|notify|alert)\b|\b(hourly|daily|weekly|monthly|yearly|annually|biweekly|quarterly|fortnightly|weekdays|weekends)$/.test(text)) return null;
+  s = s.replace(new RegExp("\\bevery month on (?:the )?(first|second|third|fourth|last|1st|2nd|3rd|4th) ("+dayPattern+")\\b"), "$1 $2 of every month")
+    .replace(/\bevery month on (?:the )?(first|second|third|last)\b/g, (_,d) => "every month on "+(d==="last" ? "last day" : ["","first","second","third"].indexOf(d)));
+  const nth = s.match(new RegExp("\\b(first|second|third|fourth|last|1st|2nd|3rd|4th) ("+dayPattern+") (?:of (?:every|the) month|every month)\\b"));
+  if (nth) s = s.replace(nth[0],"every month");
+  const match = s.match(new RegExp("\\bevery (?:([0-9]+)\\s*)?(minutes?|mins?|m|hours?|hrs?|h|days?|weeks?|months?|years?|weekdays?|weekends?|"+dayPattern+")\\b"));
+  if (!match) return null;
+  const step = Number(match[1] ?? 1);
+  if (!(step >= 1 && step <= 999)) return null;
+  const unit = match[2];
+  const date = now.toPlainDate();
+  const time = Temporal.PlainTime.from(clock ?? { hour:9 });
+  const rule: RepeatRule = { zone:now.timeZoneId, step, label:"", anchor:date.toString(), clock:time.toString() };
+  const at = now.epochMilliseconds;
+  if (/^(min|m$|h)/.test(unit)) {
+    const hours = unit.startsWith("h");
+    rule.intervalMs = step * (hours ? 3600000 : 60000);
+    rule.anchor = String(at);
+    if (/\bon the hour\b/.test(s)) rule.anchor = String(now.with({minute:0,second:0,millisecond:0}).epochMilliseconds);
+    rule.label = "Every " + (step === 1 ? "" : step+" ") + (hours ? "hour" : "minute") + (step > 1 ? "s" : "");
+    const window = s.match(/\b(?:between|from) (\d{1,2}(?::\d\d)?\s*(?:am|pm)?)\s+(?:and|to|through) (\d{1,2}(?::\d\d)?\s*(?:am|pm)?)\b/);
+    if (window) {
+      const start = timeOfDay("at "+window[1]);
+      const end = timeOfDay("at "+window[2]);
+      if (!start || !end) return null;
+      const low = start.hour*60+start.minute;
+      const high = end.hour*60+end.minute;
+      if (low >= high) return null;
+      rule.window = [low,high];
+      rule.label += " · "+window[0];
+    }
+    if (/\bweekdays?\b/.test(s)) {
+      rule.days = [1,2,3,4,5];
+      rule.label += " · weekdays";
+    }
+    return { at:nextOccurrence(rule,at), repeat:rule };
+  }
+  const days = [...s.matchAll(new RegExp("\\b("+dayPattern+")\\b","g"))].map(m => weekdays.indexOf(m[1])+1);
+  const slots = [...s.matchAll(/\b\d{1,2}(?::\d\d)?\s*(?:am|pm)\b|\b\d{1,2}:\d\d\b|\b(?:noon|midnight)\b/g)];
+  if (slots.length > 1 && /\band\b|,/.test(s)) {
+    const times = slots.map(slot => timeOfDay(slot[0])).filter(t => t !== null);
+    rule.clocks = [...new Set(times.map(t => Temporal.PlainTime.from(t).toString()))].sort();
+  }
+  const weekly = weekdays.includes(unit) || unit.startsWith("week");
+  rule.unit = weekly ? "week" : unit.startsWith("month") ? "month" : unit.startsWith("year") ? "year" : "day";
+  rule.label = "Every "+(step > 1 ? step+" "+rule.unit+"s" : rule.unit);
+  if (rule.unit === "year") {
+    const annual = s.match(new RegExp("\\b("+months.join("|")+") (\\d{1,2})(?:st|nd|rd|th)?\\b"));
+    if (annual) {
+      const month = months.indexOf(annual[1])+1;
+      const first = date.with({month, day:1});
+      rule.monthDay = Number(annual[2]);
+      if (rule.monthDay < 1 || rule.monthDay > (month===2 ? 29 : first.daysInMonth)) return null;
+      rule.anchor = first.toString();
+      rule.label += " · "+annual[0];
     }
   }
-
-  // 2. Relative English: "in 15 min", "in 3 hours", "in 2h", "in 30m", "in 2 days"
-  const enRel = lower.match(
-    /\bin\s+(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)\b/i
-  );
-  if (enRel) {
-    const amount = Number(enRel[1]);
-    const unit = enRel[2]!;
-    if (Number.isFinite(amount) && amount > 0) {
-      if (unit.startsWith("s")) return nowMs + amount * 1_000;
-      if (unit.startsWith("m")) return nowMs + amount * 60_000;
-      if (unit.startsWith("h")) return nowMs + amount * 3_600_000;
-      if (unit.startsWith("d")) return nowMs + amount * 86_400_000;
+  if (weekly) {
+    if (unit.startsWith("weekday")) rule.days = [1,2,3,4,5];
+    else if (unit.startsWith("weekend")) rule.days = [6,7];
+    else if (days.length) {
+      rule.days = [...new Set(days)].sort((a,b) => a-b);
+      if (days.length === 2 && new RegExp("("+dayPattern+")\\s*(through|to|-|–)\\s*("+dayPattern+")").test(s) && days[1]>days[0])
+        rule.days = Array.from({length:days[1]-days[0]+1},(_,i)=>days[0]+i);
+    }
+    if (rule.days && step > 1) {
+      const first = nextOccurrence({...rule,step:1}, at);
+      rule.anchor = localTime(first, rule.zone).toPlainDate().toString();
+    }
+    if (rule.days) rule.label += " · "+rule.days.map(d => weekdays[d-1].slice(0,3)).join(", ");
+  }
+  if (rule.unit === "month") {
+    const day = s.match(/\bmonths? (?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th)?\b(?![:])/);
+    if (nth) {
+      rule.ordinal = ({first:1,second:2,third:3,fourth:4,last:-1} as Record<string,number>)[nth[1]] ?? Number(nth[1][0]);
+      rule.days = [weekdays.indexOf(nth[2])+1];
+      rule.label += " · "+nth[1]+" "+nth[2];
+    } else if (/\blast day\b/.test(s)) {
+      rule.monthDay = -1;
+      rule.label += " · last day";
+    } else if (day) {
+      if (+day[1] < 1 || +day[1] > 31) return null;
+      rule.monthDay = +day[1];
+      rule.label += " · day "+day[1];
     }
   }
-
-  // 3. Explicit clock time with optional tomorrow/today ("yarın 14:30", "23 33'de", "23.33'te", "saat 18:30 hatırlat")
-  const hasReminderCue =
-    /(hatırlat|hatirlat|bildirim|alarm|remind|notify|alert)/i.test(lower);
-  const timeMatch =
-    lower.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/) ||
-    (hasReminderCue
-      ? lower.match(/\b([01]?\d|2[0-3])\s+([0-5]\d)(?:['’]?(?:da|de|ta|te))?\b/)
-      : null);
-  const isTomorrow = /\b(yarın|yarin|tomorrow)\b/i.test(lower);
-
-  if (timeMatch && (hasReminderCue || isTomorrow || /\b(bugün|bugun|today|saat|at)\b/i.test(lower))) {
-    const hours = Number(timeMatch[1]);
-    const mins = Number(timeMatch[2]);
-    const target = new Date(nowMs);
-    if (isTomorrow) {
-      target.setDate(target.getDate() + 1);
-    }
-    target.setHours(hours, mins, 0, 0);
-    if (!isTomorrow && target.getTime() <= nowMs) {
-      target.setDate(target.getDate() + 1);
-    }
-    return target.getTime();
+  // A bare interval starts one period from now. Named days and explicit
+  // clock times instead start at the next matching local date/time.
+  if (!clock && !rule.days && !rule.monthDay) rule.clock = now.toPlainTime().toString();
+  if (!rule.days && !rule.monthDay && (!clock || rule.unit !== "day")) {
+    rule.anchor = date.add({ [rule.unit+"s"]: step }).toString();
+    if (rule.unit === "month" || rule.unit === "year") rule.monthDay = date.day;
   }
+  if (rule.clocks) rule.label += " · "+rule.clocks.map(t=>t.slice(0,5)).join(", ");
+  return {at:nextOccurrence(rule,at), repeat:rule};
+}
 
-  // 4. "yarın hatırlat" / "remind me tomorrow" without clock time -> tomorrow 09:00
-  if (isTomorrow && hasReminderCue) {
-    const target = new Date(nowMs);
-    target.setDate(target.getDate() + 1);
-    target.setHours(9, 0, 0, 0);
-    return target.getTime();
+const zones: Record<string,string> = {
+  pt:"America/Los_Angeles", pst:"America/Los_Angeles", pdt:"America/Los_Angeles", pacific:"America/Los_Angeles",
+  et:"America/New_York", est:"America/New_York", edt:"America/New_York", eastern:"America/New_York",
+  ct:"America/Chicago", cst:"America/Chicago", cdt:"America/Chicago", central:"America/Chicago",
+  mt:"America/Denver", mst:"America/Denver", mdt:"America/Denver", mountain:"America/Denver",
+  uk:"Europe/London", trt:"Europe/Istanbul", utc:"UTC", gmt:"UTC", cet:"Europe/Paris", cest:"Europe/Paris", ist:"Asia/Kolkata", jst:"Asia/Tokyo",
+};
+
+function interpret(input: string, nowMs: number, zone?: string, nested = false): Schedule | null {
+  let s = normalize(input);
+  if (!s || /\b(?:do not|don't|never) (?:remind|notify|alert)\b/.test(s)) return null;
+  const tz = s.match(/(?:\d|am|pm|noon|midnight)\s+(pt|pst|pdt|et|est|edt|ct|cst|cdt|mt|mst|mdt|pacific|eastern|central|mountain|uk|trt|utc|gmt|cet|cest|ist|jst)\b(?: time)?/);
+  if (tz) {
+    zone = zones[tz[1]];
+    s = s.replace(tz[0],tz[0].split(" ")[0]);
   }
+  if (/\b(?:2[4-9]|[3-9]\d):\d\d\b|\b\d\d?:[6-9]\d\b|\bat \d{1,2}(?:\.\d+)?(?:%|\s+(?:users|customers|downloads|signups|percent))/.test(s)) return null;
+  const now = localTime(nowMs, zone);
+  const date = now.toPlainDate();
+  const clock = timeOfDay(s);
+  const cue = /\b(?:remind|notify|alert|alarm|hatirlat|bildirim|ping me)\b/.test(s);
+  // Strip bounds before reading the schedule so an end date cannot be
+  // mistaken for the next occurrence or a second weekly day.
+  const bounds = s.match(/\buntil (.+)$/);
+  const count = s.match(/\bfor (?:the next )?(\d+) (times|occurrences|minutes?|hours?|days?|weeks?|months?|years?)\b/);
+  const start = nested ? null : s.match(/\bstarting (tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{4}-\d\d-\d\d)\b/);
+  let base = now;
+  if (start) {
+    const startAt = interpret("remind me "+start[1]+" at 00:00",nowMs,now.timeZoneId,true);
+    if (startAt) base = localTime(startAt.at, now.timeZoneId);
+  }
+  const repeatText = s.replace(bounds?.[0] ?? "","").replace(count?.[0] ?? "","").replace(start?.[0] ?? "","");
+  const repeated = nested ? null : repeatSchedule(repeatText, base);
+  if (repeated?.repeat) {
+    const rule = repeated.repeat;
+    if (bounds) {
+      const limit = interpret("remind me "+bounds[1],nowMs,rule.zone,true);
+      if (!limit) return null;
+      rule.until = timeOfDay(bounds[1]) ? limit.at : localTime(limit.at,rule.zone).with({hour:23,minute:59,second:59,millisecond:999}).epochMilliseconds;
+      rule.label += " · until "+bounds[1];
+    }
+    if (count) {
+      if (+count[1] < 1 || +count[1] > 999) return null;
+      if (/times|occurrences/.test(count[2])) rule.remaining = +count[1];
+      else {
+        const short = /hour|minute/.test(count[2]);
+        const from = short ? base : localTime(repeated.at,rule.zone);
+        rule.until = from.add({[count[2].replace(/s$/,"")+"s"]:+count[1]}).epochMilliseconds - (short ? 0 : 1);
+      }
+      rule.label += " · "+count[0];
+    }
+    if (rule.until && repeated.at > rule.until) return null;
+    return repeated;
+  }
+  if (/\b(every|hourly|daily|weekly|monthly|yearly|quarterly|annually)\b/.test(s)) return null;
 
+  const atTime = (day: Temporal.PlainDate, defaultHour=9) =>
+    day.toPlainDateTime(clock ?? {hour:defaultHour}).toZonedDateTime(now.timeZoneId).epochMilliseconds;
+  if (/\bday after tomorrow\b/.test(s)) return {at:atTime(date.add({days:2}))};
+  const calendar = s.match(/\b(?:in |after )(\d+)\s*(days?|weeks?|months?|years?|quarters?)\b|\bnext (week|month|quarter|year)\b/);
+  if (calendar && !new RegExp("\\b("+dayPattern+")\\b").test(s)) {
+    const unit = (calendar[2] ?? calendar[3]).replace(/s$/,"");
+    const amount = +(calendar[1] ?? 1);
+    if (amount < 1 || amount > 1000) return null;
+    const extra = s.slice(calendar.index! + calendar[0].length).match(/^ (?:and )?(\d+) (hours?|minutes?|days?)\b/);
+    let dest = now.add(unit === "quarter" ? {months:3*amount} : {[unit+"s"]:amount});
+    if (extra) dest = dest.add({[extra[2].replace(/s$/,"")+"s"]:+extra[1]});
+    return {at:clock || calendar[3] ? atTime(dest.toPlainDate()) : dest.epochMilliseconds};
+  }
+  const work = s.match(/\b(?:in |next )(\d+ )?(?:business|working|work) days?\b/);
+  if (work) {
+    let count = Number(work[1] || 1);
+    if (count < 1 || count > 999) return null;
+    let day = date;
+    while (count) {
+      day = day.add({ days:1 });
+      if (day.dayOfWeek <= 5) count--;
+    }
+    return {at:atTime(day)};
+  }
+  const ordinal = s.match(/\b(?:on the|on|the) (\d{1,2})(?:st|nd|rd|th)\b/);
+  if (ordinal && !months.some(m => s.includes(m.slice(0,3)))) {
+    const d = +ordinal[1];
+    if (d < 1 || d > 31) return null;
+    for (let i=0;i<3;i++) {
+      const day = date.add({months:i});
+      if (day.daysInMonth >= d && atTime(day.with({day:d})) > nowMs) return {at:atTime(day.with({day:d}))};
+    }
+  }
+  const dayOfWeek = s.match(new RegExp("\\b(?:(next|this) )?("+dayPattern+")\\b"));
+  if (dayOfWeek && (clock || cue || dayOfWeek[1] || /\bon |\bby /.test(s) || s.endsWith(dayOfWeek[0]))) {
+    const target = weekdays.indexOf(dayOfWeek[2])+1;
+    let diff = (target - date.dayOfWeek + 7) % 7;
+    if (dayOfWeek[1] === "next") diff = 7 + target - date.dayOfWeek;
+    if (!diff && atTime(date) <= nowMs) diff = 7;
+    return {at:atTime(date.add({days:diff}))};
+  }
+  if (/\b(this|next) weekend\b/.test(s)) {
+    return {at:atTime(date.add({days:(6-date.dayOfWeek+7)%7 || 7}))};
+  }
+  const englishDate = /\b(today|tomorrow|tonight|next (?:week|month|year)|this (?:morning|afternoon|evening))\b/.test(s);
+  const relative = /\b(?:in|after)\s+(?:\d|half|a |one |two |three |four |five |six |seven |eight |nine |ten |eleven |twelve |twenty |thirty |forty |fifteen )|\b(?:later|from now|from today)\b/.test(s);
+  const explicit = /\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/.test(s)
+    || months.some(m => new RegExp("\\b"+m.slice(0,3)+"[a-z]*\\.? \\d{1,2}(?:st|nd|rd|th)?\\b|\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?"+m.slice(0,3)+"[a-z]*\\b").test(s));
+  const timeCue = /\b(?:at \d|\d{1,2}(:\d\d)?\s*(?:am|pm)\b|noon|midnight|midday)\b/.test(s) || /\bat \d/.test(s);
+  if (!(cue || relative || englishDate || explicit || timeCue || /^\d{1,2}:\d{2}\b/.test(s))) return null;
+  if (/\b(?:yesterday|last (?:night|week|month|year)|ago)\b/.test(s)) return null;
+
+  const duration = /\b(?:in|after) \d+(?:\.\d+)?\s*(?:s(?:ec(?:ond)?s?)?|m(?:in(?:ute)?s?)?|h(?:rs?|ours?)?)\b/.test(s);
+  if (clock && !relative && !explicit && !/\bnext (week|month|year)\b/.test(s)) {
+    const offset = s.includes("day after tomorrow") ? 2 : s.includes("tomorrow") ? 1 : 0;
+    let at = atTime(date.add({days:offset}));
+    if (at <= nowMs && !englishDate) at = atTime(date.add({days:1}));
+    return at > nowMs ? {at} : null;
+  }
+  // Chrono parses English grammar in the user's current offset. Convert
+  // calendar dates back through the named zone for future DST transitions.
+  s = s.replace(/\bafter (?=\d)/g,"in ");
+  const ref = { instant:new Date(nowMs), timezone:now.offsetNanoseconds / 60000000000 };
+  for (const result of parse(s,ref,{forwardDate:true})) {
+    const p = result.start;
+    if (duration || (relative && p.isCertain("second") && p.isCertain("hour"))) {
+      const at = result.date().getTime();
+      if (at > nowMs) return {at};
+      continue;
+    }
+    if (!p.isCertain("day") && !p.isCertain("weekday") && !p.isCertain("hour")) continue;
+    if (!relative && !explicit && !englishDate && !clock && !dayOfWeek) continue;
+    const day = Temporal.PlainDate.from({year:p.get("year")!,month:p.get("month")!,day:p.get("day")!},{overflow:"reject"});
+    const time = clock ?? (p.isCertain("hour") ? {hour:p.get("hour")!,minute:p.get("minute") ?? 0}
+      : relative ? now.toPlainTime() : {hour:9});
+    const at = day.toPlainDateTime(time).toZonedDateTime(now.timeZoneId).epochMilliseconds;
+    if (at > nowMs) return {at};
+  }
   return null;
+}
+
+export function parseReminder(input: string, nowMs = Date.now(), zone?: string): Schedule | null {
+  try {
+    return interpret(input.slice(0,2000),nowMs,zone);
+  } catch {
+    return null;
+  }
+}
+
+export function parseNaturalReminderMs(text: string, nowMs = Date.now(), zone?: string) {
+  return parseReminder(text,nowMs,zone)?.at ?? null;
+}
+
+// Only single-clock schedules have an unambiguous AM/PM correction.
+export function switchPeriod(schedule:Schedule, reference:number, zone?:string):Schedule|null {
+  const {repeat}=schedule;
+  if (repeat?.intervalMs || repeat?.clocks) return null;
+  const local=localTime(schedule.at,zone);
+  const hour=(local.hour+12)%24;
+  const changed=local.with({hour});
+  const at=changed.epochMilliseconds;
+  if (at<=reference || changed.hour!==hour || (repeat?.until && at>repeat.until)) return null;
+  return {at,repeat:repeat && {...repeat,clock:changed.toPlainTime().toString()}};
 }

@@ -1,11 +1,15 @@
 "use client";
 
+import { NotionSettings } from "./NotionSettings";
+import { UsageHistory } from "./UsageHistory";
 import { useState } from "react";
 import { X, KeyRound, ShieldCheck, User, Save, Trash2, Loader2, Languages } from "lucide-react";
 import type { ClientSettings, UsageStats } from "@/lib/serializers";
 import type { AILanguageMode, AIProviderName } from "@/db/schema";
 
 interface SettingsModalProps {
+  projects: {id:string;name:string}[];
+  integrations:boolean;
   settings: ClientSettings;
   usageStats: UsageStats;
   onClose: () => void;
@@ -13,12 +17,15 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({
-  settings,
+  settings, projects, integrations,
   usageStats,
   onClose,
   onSaved,
 }: SettingsModalProps) {
+  const [access,setAccess] = useState(integrations);
+  const [hidden,setHidden] = useState(settings.mcpHiddenProjects);
   const [userContext, setUserContext] = useState(settings.userContext);
+  const [engine,setEngine] = useState(settings.engine);
   const [activeProvider, setActiveProvider] = useState<AIProviderName>(
     settings.activeProvider
   );
@@ -53,8 +60,8 @@ export function SettingsModal({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userContext,
-          activeProvider,
+          mcpHiddenProjects:hidden, userContext,
+          engine, activeProvider,
           aiLanguage,
           preferByok,
           groqApiKey: groqKey.trim() || undefined,
@@ -99,14 +106,14 @@ export function SettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/30 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xl shadow-zinc-300/60">
+      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 shadow-lg">
         <div className="flex items-center justify-between border-b border-zinc-100 pb-4">
           <div>
             <h2 className="text-base font-semibold text-zinc-900">
-              Agent Settings, Context & BYOK
+              Settings
             </h2>
             <p className="text-xs text-zinc-500">
-              Manage your personal context and AI provider keys
+              Choose how ZeroNote uses your notes
             </p>
           </div>
           <button
@@ -119,6 +126,24 @@ export function SettingsModal({
         </div>
 
         <div className="mt-5 space-y-5">
+          <nav className="review-tabs" aria-label="Settings">
+            <button aria-pressed={!access} onClick={()=>setAccess(false)}>Context &amp; AI</button>
+            <button aria-pressed={access} onClick={()=>setAccess(true)}>Integrations</button>
+          </nav>
+          {access ? <div className="space-y-4 text-sm">
+            <h3 className="font-semibold">MCP project access</h3>
+            <p className="text-xs leading-relaxed text-zinc-600">Connected assistants can read and update notes in checked projects. New projects are included by default. Raw Only notes and notes you hide individually stay out of MCP.</p>
+            <div className="max-h-52 divide-y divide-zinc-100 overflow-y-auto">
+              {projects.map(p=><label key={p.id} className="flex items-center gap-3 py-2">
+                <input type="checkbox" checked={!hidden.includes(p.id)} onChange={e=>{
+                  const allow=e.target.checked;
+                  setHidden(prev=>allow?prev.filter(id=>id!==p.id):[...prev,p.id]);
+                }}/>{p.name}
+              </label>)}
+            </div>
+            <p className="text-xs">From the project folder, run <code>npm run setup -- --mcp</code> to register installed assistants. Restart them after setup.</p>
+            <NotionSettings/>
+          </div> : <>
           {/* 1. Personal Context */}
           <section className="space-y-2">
             <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-600">
@@ -182,7 +207,23 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* 2. Built-in Free Tier vs BYOK Mode */}
+          <section className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-700">AI engine</h3>
+            <div className="grid grid-cols-3 gap-2">
+              {(["claude","codex","api"] as const).map(name=>
+                <button type="button" key={name} aria-pressed={engine===name}
+                  disabled={name!=="api" && !settings.installed[name]} onClick={()=>setEngine(name)}
+                  className={`rounded-xl border px-2 py-3 text-xs font-medium disabled:opacity-50 ${name===engine?"border-blue-500 bg-blue-50 text-blue-900":"border-zinc-200 bg-white"}`}>
+                  {name==="claude"?"Claude Code":name==="codex"?"Codex":"API"}
+                  <span className="mt-1 block text-[10px] font-normal">{name==="api"?"Provider keys":settings.installed[name]?"CLI installed":"Not installed"}</span>
+                </button>)}
+            </div>
+            {engine!=="api" && <>
+              <p className="text-xs leading-relaxed text-zinc-600">Sign in to {engine==="claude"?"Claude Code with Claude":"Codex with ChatGPT"} on this computer. Analysis and Review send text to your selected service and use your plan limits. No API fallback. Voice requires API mode.</p>
+              <UsageHistory/>
+            </>}
+          </section>
+          {engine==="api" && <>
           <section className="space-y-3 rounded-2xl border border-zinc-200/80 bg-[#f8f9fa] p-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-700">
               <KeyRound className="h-3.5 w-3.5 text-blue-600" />
@@ -468,6 +509,7 @@ export function SettingsModal({
                 <span>Total Notes: {usageStats.totalNotesCount}</span>
               </div>
             </div>
+            <UsageHistory />
 
             <div className="flex items-center justify-between gap-3 pt-1">
               <label className="text-xs text-zinc-600">
@@ -483,12 +525,13 @@ export function SettingsModal({
               />
             </div>
           </section>
-
+          </>}
+          </>}
           {statusMsg && (
             <p className="text-xs text-emerald-700 font-medium">{statusMsg}</p>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-zinc-100 pt-4">
+          <div className="sticky -bottom-4 sm:-bottom-6 flex justify-end gap-2 border-t border-zinc-100 bg-white py-3">
             <button
               type="button"
               onClick={onClose}

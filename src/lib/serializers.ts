@@ -9,20 +9,7 @@ import type {
   ProjectRow,
   SpaceKind,
   SpaceRow,
-  SprintRow,
-  SprintStatus,
 } from "@/db/schema";
-
-export interface ClientSprint {
-  id: string;
-  projectId: string;
-  name: string;
-  goal: string;
-  status: SprintStatus;
-  startsAt: number;
-  endsAt: number;
-  completedAt: number | null;
-}
 
 export interface ClientProject {
   id: string;
@@ -67,6 +54,9 @@ export interface ClientNote {
 }
 
 export interface ClientSettings {
+  mcpHiddenProjects: string[];
+  engine: "api" | "claude" | "codex";
+  installed: { claude:boolean; codex:boolean };
   userContext: string;
   activeProvider: AIProviderName;
   aiLanguage: AILanguageMode;
@@ -93,19 +83,6 @@ export interface UsageStats {
   freeCreditsUsed: number;
   freeCreditsLimit: number;
   freeCreditsRemaining: number;
-}
-
-export function serializeSprint(row: SprintRow): ClientSprint {
-  return {
-    id: row.id,
-    projectId: row.projectId,
-    name: row.name,
-    goal: row.goal,
-    status: row.status,
-    startsAt: row.startsAt,
-    endsAt: row.endsAt,
-    completedAt: row.completedAt ?? null,
-  };
 }
 
 export function serializeProject(row: ProjectRow): ClientProject {

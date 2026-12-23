@@ -1,90 +1,28 @@
+import { estimateCostUsd, recordUsage } from "./usage";
+import { runSubscription } from "./subscription";
+import { isRawOnly } from "./note-policy";
+import { serializeNote } from "./serializers";
+import { mergeAnalysis } from "./merge-analysis";
 import crypto from "node:crypto";
 import { generateText, Output, transcribe } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { z } from "zod";
-import { and, eq, gte, notInArray, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
 import {
-  appSettings,
   entityCache,
   notes,
-  type AILanguageMode,
-  type AIProviderName,
+
   type NoteMetadata,
   type SpaceRow,
 } from "@/db/schema";
-import { decryptSecret } from "./crypto";
 import { SECURITY_LIMITS } from "./rate-limit";
 import { extractFirstUrl, fetchSafeUrlSnippet } from "./url-preview";
-
-const GEMINI_FALLBACK_MODELS = Array.from(
-  new Set([
-    ...(process.env.GEMINI_MODEL?.trim()
-      ? [process.env.GEMINI_MODEL.trim()]
-      : []),
-    "gemini-3-flash-preview",
-    "gemini-3.8-flash",
-    "gemini-3.6-flash",
-  ])
-);
-const OPENAI_MODEL = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
-const DEFAULT_HF_MODEL =
-  process.env.HF_MODEL?.trim() || "meta-llama/Llama-3.1-8B-Instruct";
-const HF_ROUTER_BASE_URL = "https://router.huggingface.co/v1";
-const DEFAULT_GROQ_MODEL =
-  process.env.GROQ_MODEL?.trim() || "qwen/qwen3.8-27b";
-const GROQ_FALLBACK_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"];
-const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
-export const FREE_MONTHLY_AI_LIMIT = Math.max(
-  1,
-  Number(process.env.FREE_MONTHLY_AI_LIMIT || "15") || 15
-);
-
-function isRetriableModelError(err: unknown): boolean {
-  const name = err instanceof Error ? err.name.toLowerCase() : "";
-  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-  return (
-    name.includes("abort") ||
-    name.includes("timeout") ||
-    msg.includes("aborted") ||
-    msg.includes("timed out") ||
-    msg.includes("high demand") ||
-    msg.includes("overloaded") ||
-    msg.includes("unavailable") ||
-    msg.includes("503") ||
-    msg.includes("429") ||
-    msg.includes("not found") ||
-    msg.includes("does not exist") ||
-    msg.includes("decommissioned") ||
-    msg.includes("404") ||
-    msg.includes("is not supported") ||
-    msg.includes("deprecated")
-  );
-}
-
-async function runWithGeminiFallback<T>(
-  apiKey: string,
-  fn: (
-    modelId: string,
-    google: ReturnType<typeof createGoogleGenerativeAI>
-  ) => Promise<T>
-): Promise<{ value: T; modelUsed: string }> {
-  const google = createGoogleGenerativeAI({ apiKey });
-  let lastError: unknown;
-  for (const modelId of GEMINI_FALLBACK_MODELS) {
-    try {
-      const value = await fn(modelId, google);
-      return { value, modelUsed: modelId };
-    } catch (err) {
-      lastError = err;
-      if (!isRetriableModelError(err)) {
-        throw err;
-      }
-    }
-  }
-  throw lastError ?? new Error("All Gemini models are currently overloaded.");
-}
+import {
+  resolveCredentials, runWithGeminiFallback, FREE_MONTHLY_AI_LIMIT,
+  type ResolvedCredentials, isRetriableModelError,
+  OPENAI_MODEL, GROQ_BASE_URL, GROQ_FALLBACK_MODELS, HF_ROUTER_BASE_URL,
+} from "./providers";
 
 const StructuredNoteSchema = z.object({
   spaceId: z
@@ -167,220 +105,6 @@ const StructuredNoteSchema = z.object({
 });
 
 type StructuredNoteOutput = z.infer<typeof StructuredNoteSchema>;
-
-interface ResolvedCredentials {
-  provider: AIProviderName;
-  apiKey: string;
-  hfModel: string;
-  groqModel: string;
-  aiLanguage: AILanguageMode;
-  usedByok: boolean;
-  budgetExceeded: boolean;
-  freeQuotaExceeded: boolean;
-  userContext: string;
-}
-
-export async function getCurrentMonthFreeUsage(): Promise<{
-  count: number;
-  spendUsd: number;
-}> {
-  const db = await ensureDbReady();
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-
-  const rows = await db
-    .select({
-      count: sql<number>`COUNT(*)`,
-      total: sql<number>`COALESCE(SUM(${notes.costUsd}), 0)`,
-    })
-    .from(notes)
-    .where(
-      and(
-        eq(notes.usedByok, false),
-        gte(notes.createdAt, monthStart),
-        notInArray(notes.providerUsed, ["raw-only", "local-fallback", "pending"])
-      )
-    );
-
-  return {
-    count: Number(rows[0]?.count ?? 0),
-    spendUsd: Number(rows[0]?.total ?? 0),
-  };
-}
-
-async function resolveCredentials(): Promise<ResolvedCredentials> {
-  const db = await ensureDbReady();
-  const rows = await db
-    .select()
-    .from(appSettings)
-    .where(eq(appSettings.id, "owner"));
-  const settings = rows[0];
-
-  const preferredProvider: AIProviderName = settings?.activeProvider || "gemini";
-  const aiLanguage: AILanguageMode = settings?.aiLanguage || "auto";
-  const userContext = settings?.userContext?.trim() || "";
-  const hfModel = settings?.hfModel?.trim() || DEFAULT_HF_MODEL;
-  const groqModel = settings?.groqModel?.trim() || DEFAULT_GROQ_MODEL;
-  const byokGemini = decryptSecret(settings?.encryptedGeminiKey);
-  const byokOpenai = decryptSecret(settings?.encryptedOpenaiKey);
-  const byokHf = decryptSecret(settings?.encryptedHfKey);
-  const byokGroq = decryptSecret(settings?.encryptedGroqKey);
-  const sysGemini = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() || "";
-  const sysOpenai = process.env.OPENAI_API_KEY?.trim() || "";
-  const sysGroq = process.env.GROQ_API_KEY?.trim() || "";
-  const sysHf =
-    process.env.HF_TOKEN?.trim() ||
-    process.env.HUGGINGFACE_API_KEY?.trim() ||
-    "";
-
-  const getKeyByProvider = (
-    p: AIProviderName,
-    map: Record<AIProviderName, string>
-  ) => map[p] || "";
-
-  const byokMap: Record<AIProviderName, string> = {
-    gemini: byokGemini,
-    groq: byokGroq,
-    huggingface: byokHf,
-    openai: byokOpenai,
-  };
-  const sysMap: Record<AIProviderName, string> = {
-    gemini: sysGemini,
-    groq: sysGroq,
-    huggingface: sysHf,
-    openai: sysOpenai,
-  };
-
-  // 1. Prefer BYOK for the selected provider first
-  const chosenByokKey = getKeyByProvider(preferredProvider, byokMap);
-  const chosenSystemKey = getKeyByProvider(preferredProvider, sysMap);
-
-  if (settings?.preferByok !== false) {
-    if (chosenByokKey) {
-      return {
-        provider: preferredProvider,
-        apiKey: chosenByokKey,
-        hfModel,
-        groqModel,
-        aiLanguage,
-        usedByok: true,
-        budgetExceeded: false,
-        freeQuotaExceeded: false,
-        userContext,
-      };
-    }
-    if (!chosenSystemKey) {
-      const otherOrder: AIProviderName[] = [
-        "groq",
-        "huggingface",
-        "gemini",
-        "openai",
-      ];
-      for (const p of otherOrder) {
-        if (byokMap[p]) {
-          return {
-            provider: p,
-            apiKey: byokMap[p],
-            hfModel,
-            groqModel,
-            aiLanguage,
-            usedByok: true,
-            budgetExceeded: false,
-            freeQuotaExceeded: false,
-            userContext,
-          };
-        }
-      }
-    }
-  }
-
-  // 2. Built-in Free Tier (Server System Key with Note Count Limit + Monthly USD Cap)
-  const systemOrder: AIProviderName[] = [
-    preferredProvider,
-    "groq",
-    "huggingface",
-    "gemini",
-    "openai",
-  ];
-  const matchedSystemProvider = systemOrder.find((p) => Boolean(sysMap[p]));
-
-  if (!matchedSystemProvider) {
-    return {
-      provider: preferredProvider,
-      apiKey: "",
-      hfModel,
-      groqModel,
-      aiLanguage,
-      usedByok: false,
-      budgetExceeded: false,
-      freeQuotaExceeded: false,
-      userContext,
-    };
-  }
-
-  const resolvedSystemProvider = matchedSystemProvider;
-  const systemKey = sysMap[matchedSystemProvider];
-
-  const budgetCap = settings?.monthlySystemBudgetUsd ?? 2.0;
-  const { count: freeUsedCount, spendUsd: spentThisMonth } =
-    await getCurrentMonthFreeUsage();
-
-  if (freeUsedCount >= FREE_MONTHLY_AI_LIMIT) {
-    return {
-      provider: resolvedSystemProvider,
-      apiKey: "",
-      hfModel,
-      groqModel,
-      aiLanguage,
-      usedByok: false,
-      budgetExceeded: false,
-      freeQuotaExceeded: true,
-      userContext,
-    };
-  }
-
-  if (spentThisMonth >= budgetCap) {
-    return {
-      provider: resolvedSystemProvider,
-      apiKey: "",
-      hfModel,
-      groqModel,
-      aiLanguage,
-      usedByok: false,
-      budgetExceeded: true,
-      freeQuotaExceeded: false,
-      userContext,
-    };
-  }
-
-  return {
-    provider: resolvedSystemProvider,
-    apiKey: systemKey,
-    hfModel,
-    groqModel,
-    aiLanguage,
-    usedByok: false,
-    budgetExceeded: false,
-    freeQuotaExceeded: false,
-    userContext,
-  };
-}
-
-function estimateCostUsd(
-  provider: AIProviderName,
-  inputTokens: number,
-  outputTokens: number,
-  usedSearch: boolean
-): number {
-  // Conservative unit-cost estimates
-  const inRatePerMillion = provider === "huggingface" ? 0.05 : 0.15;
-  const outRatePerMillion = provider === "huggingface" ? 0.15 : 0.6;
-  const tokenCost =
-    (inputTokens / 1_000_000) * inRatePerMillion +
-    (outputTokens / 1_000_000) * outRatePerMillion;
-  const searchCost = usedSearch ? 0.002 : 0;
-  return Number((tokenCost + searchCost).toFixed(6));
-}
 
 function looksLikeToolOrConceptLookup(rawText: string): boolean {
   const trimmed = rawText.trim();
@@ -483,10 +207,13 @@ export async function transcribeVoiceNote(
   transcript: string;
   usedByok: boolean;
   providerUsed: string;
+  inputTokens?: number;
+  outputTokens?: number;
   costUsd: number;
 }> {
   const creds = await resolveCredentials();
 
+  if (creds.subscription) throw new Error("Voice transcription requires API mode. Your subscription is text only.");
   if (creds.freeQuotaExceeded) {
     throw new Error(
       `You've used all ${FREE_MONTHLY_AI_LIMIT} free AI credits this month. Connect your own API key (BYOK) in Context & AI for unlimited voice notes.`
@@ -537,7 +264,7 @@ export async function transcribeVoiceNote(
     return {
       transcript,
       usedByok: creds.usedByok,
-      providerUsed: modelUsed,
+      providerUsed: modelUsed, inputTokens: inTok, outputTokens: outTok,
       costUsd: estimateCostUsd("gemini", inTok, outTok, false),
     };
   }
@@ -647,13 +374,23 @@ function buildLocalFallbackClassification(
 export async function processAndEnrichNote(
   noteId: string,
   rawInput: string,
-  extraCostUsd = 0
+  extraCostUsd = 0,
+  reprocess = false
 ): Promise<void> {
   const db = await ensureDbReady();
   const safeRaw = rawInput.trim().slice(0, SECURITY_LIMITS.MAX_TEXT_CHARS);
   const schemaModule = await import("@/db/schema");
   const allSpaces = await db.select().from(schemaModule.spaces);
   const noteRows = await db.select().from(notes).where(eq(notes.id, noteId));
+  async function saveAnalysis(values: Partial<typeof notes.$inferSelect>) {
+    await db.transaction(async tx => {
+      const [current] = await tx.select().from(notes).where(eq(notes.id, noteId));
+      if (!current || current.status !== "processing") return;
+      const merged = mergeAnalysis(current, values, reprocess);
+      if (current.spaceId !== noteRows[0]?.spaceId) merged.spaceId = current.spaceId;
+      await tx.update(notes).set(merged).where(eq(notes.id, noteId));
+    });
+  }
   const currentProjectId = noteRows[0]?.projectId || "default";
   const parentNoteId = noteRows[0]?.parentId || null;
   const projectRows = await db
@@ -668,7 +405,7 @@ export async function processAndEnrichNote(
   const creds = await resolveCredentials();
 
   // Handle missing API key, exhausted free credits, or exceeded monthly budget gracefully
-  if (creds.freeQuotaExceeded || creds.budgetExceeded || !creds.apiKey) {
+  if (creds.freeQuotaExceeded || creds.budgetExceeded || (!creds.subscription && !creds.apiKey)) {
     const notice = creds.freeQuotaExceeded
       ? `You've used all ${FREE_MONTHLY_AI_LIMIT} free AI credits this month. Connect your own API key (BYOK) in Context & AI for unlimited summaries.`
       : creds.budgetExceeded
@@ -681,9 +418,7 @@ export async function processAndEnrichNote(
       notice
     );
 
-    await db
-      .update(notes)
-      .set({
+    await saveAnalysis({
         spaceId: fallback.spaceId,
         status: "completed",
         title: fallback.title,
@@ -693,13 +428,14 @@ export async function processAndEnrichNote(
         usedByok: false,
         costUsd: extraCostUsd,
         updatedAt: Date.now(),
-      })
-      .where(eq(notes.id, noteId));
+    });
     return;
   }
 
   try {
-    const research = await getOrFetchWebResearch(safeRaw, creds);
+    const research = creds.subscription
+      ? {snippet:null, usedSearch:false, tokensIn:0, tokensOut:0}
+      : await getOrFetchWebResearch(safeRaw, creds);
 
     const spacesDescription = allSpaces
       .map(
@@ -731,7 +467,7 @@ ${creds.userContext ? creds.userContext.slice(0, 400) : "Not specified (default 
 
 ACTIVE PROJECT CONTEXT:
 ${activeProject ? `${activeProject.name}${activeProject.description ? ` — ${activeProject.description}` : ""}` : "General"}${
-      parentNote
+      parentNote && !isRawOnly(serializeNote(parentNote))
         ? `\n\nPARENT NOTE (THIS NOTE IS BEING ADDED AS A COMMENT UNDER):\nTitle: "${parentNote.title || parentNote.rawText}"\nSummary: "${parentNote.summary || parentNote.rawText}"`
         : ""
     }
@@ -755,7 +491,17 @@ CLASSIFICATION RULES:
     let usageIn = 0;
     let usageOut = 0;
 
-    if (creds.provider === "gemini") {
+    if (creds.subscription) {
+      const reply = await runSubscription(creds.subscription, [
+        systemPrompt, "Return only a JSON object satisfying this schema. No markdown.",
+        JSON.stringify(z.toJSONSchema(StructuredNoteSchema)), userPrompt,
+      ].join("\n"));
+      modelUsed = "subscription:" + creds.subscription;
+      usageIn = reply.input;
+      usageOut = reply.output;
+      await recordUsage(reprocess ? "Reanalysis" : "Analysis", modelUsed, true, 0, usageIn, usageOut);
+      parsed = StructuredNoteSchema.parse(JSON.parse(reply.text.replace(/^```(?:json)?\s*|\s*```$/gi,"")));
+    } else if (creds.provider === "gemini") {
       const { value: result, modelUsed: used } = await runWithGeminiFallback(
         creds.apiKey,
         (modelId, google) =>
@@ -914,9 +660,9 @@ CLASSIFICATION RULES:
 
     const inTokens = usageIn + research.tokensIn;
     const outTokens = usageOut + research.tokensOut;
-    const totalCost =
-      extraCostUsd +
-      estimateCostUsd(creds.provider, inTokens, outTokens, research.usedSearch);
+    const cost = creds.subscription ? 0 : estimateCostUsd(creds.provider, inTokens, outTokens, research.usedSearch);
+    if (!creds.subscription) await recordUsage(reprocess ? "Reanalysis" : "Analysis", modelUsed, creds.usedByok, cost, inTokens, outTokens);
+    const totalCost = extraCostUsd + cost;
 
     const existingRemindAt = noteRows[0]?.remindAt ?? null;
     const aiRemindAt =
@@ -928,9 +674,7 @@ CLASSIFICATION RULES:
         ? Date.now() + Math.round(parsed.remindInMinutes * 60_000)
         : existingRemindAt;
 
-    await db
-      .update(notes)
-      .set({
+    await saveAnalysis({
         spaceId: safeSpaceId,
         status: "completed",
         title: parsed.title.trim() || safeRaw.slice(0, 60),
@@ -944,8 +688,7 @@ CLASSIFICATION RULES:
         costUsd: Number(totalCost.toFixed(6)),
         remindAt: aiRemindAt,
         updatedAt: Date.now(),
-      })
-      .where(eq(notes.id, noteId));
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message.slice(0, 180) : "Unknown AI error";
@@ -955,9 +698,7 @@ CLASSIFICATION RULES:
       `AI processing failed (${message}). Your raw note was preserved.`
     );
 
-    await db
-      .update(notes)
-      .set({
+    await saveAnalysis({
         spaceId: fallback.spaceId,
         status: "error",
         title: fallback.title,
@@ -967,7 +708,6 @@ CLASSIFICATION RULES:
           errorMessage: message,
         }),
         updatedAt: Date.now(),
-      })
-      .where(eq(notes.id, noteId));
+    });
   }
 }

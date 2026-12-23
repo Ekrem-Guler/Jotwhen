@@ -1,3 +1,4 @@
+import { installedClients } from "@/lib/subscription";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
@@ -12,6 +13,8 @@ export async function PUT(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
+    mcpHiddenProjects?: string[];
+    engine?: ClientSettings["engine"];
     userContext?: string;
     activeProvider?: AIProviderName;
     aiLanguage?: AILanguageMode;
@@ -35,6 +38,12 @@ export async function PUT(request: Request) {
     .from(appSettings)
     .where(eq(appSettings.id, "owner"));
   const current = existingRows[0];
+  const mcpHiddenProjects = body.mcpHiddenProjects ?? current?.mcpHiddenProjects ?? [];
+  if (!Array.isArray(mcpHiddenProjects) || !mcpHiddenProjects.every(id=>typeof id==="string" && id.length<=256))
+    return NextResponse.json({error:"Invalid project selection."},{status:400});
+  const nextEngine = body.engine ?? current?.engine ?? "api";
+  if (nextEngine !== "api" && (nextEngine !== "claude" && nextEngine !== "codex" || !installedClients()[nextEngine]))
+    return NextResponse.json({error:"Install the selected CLI first."},{status:400});
 
   let nextEncryptedGemini = current?.encryptedGeminiKey || "";
   if (body.clearGeminiKey) {
@@ -109,6 +118,7 @@ export async function PUT(request: Request) {
   await db
     .update(appSettings)
     .set({
+      mcpHiddenProjects, engine:nextEngine,
       userContext: nextContext,
       activeProvider: nextProvider,
       aiLanguage: nextLanguage,
@@ -137,6 +147,8 @@ export async function PUT(request: Request) {
   );
 
   const settings: ClientSettings = {
+    installed: installedClients(),
+    mcpHiddenProjects, engine: nextEngine,
     userContext: nextContext,
     activeProvider: nextProvider,
     aiLanguage: nextLanguage,

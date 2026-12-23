@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { nextOccurrence,localTime } from "../src/lib/recurrence";
+
+test("edits reschedule 08:00 to 20:00 without AI and protect newer drafts",async()=>{
+  process.env.DATABASE_URL="file:"+join(mkdtempSync(join(tmpdir(),"zero-edit-")),"test.db");
+  process.env.APP_PASSWORD="";
+  const {POST}=await import("../src/app/api/notes/route");
+  const {PATCH}=await import("../src/app/api/notes/[id]/route");
+  const request=(body:unknown)=>new Request("http://localhost/",{method:"POST",body:JSON.stringify(body)});
+  const zone="Europe/Istanbul";
+  const {note}=await (await POST(request({text:"Call every day at 8am",mode:"raw",timeZone:zone}))).json();
+  assert.ok(note.metadata.repeat);
+  const evening=localTime(note.remindAt,zone).with({hour:20}).epochMilliseconds;
+  const patch=(body:unknown)=>PATCH(request(body),{params:Promise.resolve({id:note.id})});
+  const body={action:"edit",updatedAt:note.updatedAt,rawText:"Call at 8pm",title:"Call",summary:""};
+  assert.equal((await patch({...body,remindAt:1})).status,400);
+  const {note:updated}=await (await patch({...body,remindAt:evening,series:true})).json();
+  assert.equal(updated.remindAt,evening);
+  assert.equal(updated.rawText,body.rawText);
+  assert.equal(updated.metadata.rawOnly,true);
+  assert.equal(localTime(nextOccurrence(updated.metadata.repeat,evening),zone).hour,20);
+  assert.equal((await patch(body)).status,409);
+  const {note:kept}=await (await patch({...body,updatedAt:updated.updatedAt,title:"Edited"})).json();
+  assert.equal(kept.remindAt,evening);
+  const {note:cleared}=await (await patch({...body,updatedAt:kept.updatedAt,remindAt:null})).json();
+  assert.equal(cleared.remindAt,null);
+  assert.equal(cleared.metadata.repeat,undefined);
+});

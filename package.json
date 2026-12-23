@@ -3,17 +3,23 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "doctor": "node scripts/setup.mjs --check",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "service:restart": "npm run build && systemctl --user restart zeronote.service"
+    "service:restart": "npm run build && systemctl --user restart zeronote.service",
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.126",
     "@ai-sdk/openai": "^4.0.123",
+    "@js-temporal/polyfill": "^0.5.1",
     "@libsql/client": "^0.18.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "ai": "^7.0.181",
+    "chrono-node": "^2.10.3",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.80.0",
     "next": "16.4.6",
@@ -30,6 +36,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

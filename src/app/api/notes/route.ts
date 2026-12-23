@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm";
+import { captureTime, captureTarget } from "@/lib/capture-time";
+import { capturePolicy, parseCapture } from "@/lib/capture-policy";
 import crypto from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { ensureDbReady } from "@/db";
@@ -6,7 +9,7 @@ import { isAuthenticated } from "@/lib/auth";
 import { handleCorsPreflight, withCors } from "@/lib/cors";
 import { processAndEnrichNote } from "@/lib/ai-agent";
 import { checkRateLimit, SECURITY_LIMITS } from "@/lib/rate-limit";
-import { parseNaturalReminderMs } from "@/lib/reminder-parser";
+import { parseReminder, switchPeriod } from "@/lib/reminder-parser";
 import { serializeNote } from "@/lib/serializers";
 
 export async function OPTIONS(request: Request) {
@@ -37,16 +40,27 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
+    id?: string;
+    capturedAt?: number;
     text?: string;
     projectId?: string;
     parentId?: string | null;
     preferredSpaceId?: string;
+    skipAnalysis?: boolean;
     useAi?: boolean;
+    mode?: string;
+    timeZone?: string;
+    previewTime?: number;
+    previewAt?: number;
+    switchPeriod?: boolean;
+    disableReminder?: boolean;
     remindAt?: number | null;
     remindInMinutes?: number | null;
   };
 
-  const trimmed = (body.text || "").trim();
+  const capture = parseCapture(typeof body.text === "string" ? body.text : "",
+    body.mode ?? (body.useAi === false ? "raw" : "auto"), body.useAi !== false);
+  const trimmed = capture.text;
   if (!trimmed) {
     return withCors(
       request,
@@ -66,33 +80,41 @@ export async function POST(request: Request) {
   }
 
   const db = await ensureDbReady();
-  const now = Date.now();
-  const id = crypto.randomUUID();
+  const now = captureTime(body.capturedAt);
+  const id = typeof body.id === "string" && /^[a-f0-9-]{36}$/i.test(body.id) ? body.id : crypto.randomUUID();
   const projectId = body.projectId?.trim() || "default";
   const parentId = body.parentId?.trim() || null;
-  const useAi = body.useAi !== false;
-  const remindAt =
+
+  const manual =
     typeof body.remindAt === "number" && Number.isFinite(body.remindAt)
       ? Math.round(body.remindAt)
       : typeof body.remindInMinutes === "number" &&
           Number.isFinite(body.remindInMinutes) &&
           body.remindInMinutes > 0
         ? now + Math.round(body.remindInMinutes * 60_000)
-        : parseNaturalReminderMs(trimmed, now);
+        : null;
+  const reference=body.previewTime && Number.isSafeInteger(body.previewTime) && body.previewTime>0 &&
+    body.previewTime<=now+60000 ? body.previewTime : now;
+  let parsed = manual || body.disableReminder ? null : parseReminder(trimmed, reference, body.timeZone);
+  if (parsed && body.switchPeriod===true) parsed=switchPeriod(parsed,reference,body.timeZone);
+  if (!manual && !body.disableReminder && (body.switchPeriod || body.previewAt!==undefined) &&
+      (!parsed || parsed.at!==body.previewAt || parsed.at<=now))
+    return withCors(request,NextResponse.json({error:"Reminder changed or expired. Check the time and retry."},{status:409}));
+  const remindAt = body.disableReminder ? null : manual ?? parsed?.at ?? null;
 
+  const { useAi: shouldAnalyze, spaceId, rawOnly } = capturePolicy(capture, remindAt, body.preferredSpaceId);
+  const useAi = shouldAnalyze && !body.skipAnalysis;
   const initialRow: typeof notes.$inferInsert = {
     id,
     userId: "owner",
-    projectId,
-    parentId,
-    spaceId: body.preferredSpaceId || "ideas",
+    ...await captureTarget(projectId,parentId,spaceId),
     rawText: trimmed,
     inputType: "text",
     status: useAi ? "processing" : "completed",
     title:
       useAi && trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed,
     summary: useAi ? "AI agent is analyzing..." : "",
-    metadataJson: "{}",
+    metadataJson: JSON.stringify({ rawOnly, repeat: parsed?.repeat, manualReminder: body.disableReminder === true }),
     suggestedSpace: null,
     providerUsed: useAi ? "pending" : "raw-only",
     usedByok: false,
@@ -102,10 +124,14 @@ export async function POST(request: Request) {
     remindAt,
     remindedAt: null,
     createdAt: now,
-    updatedAt: now,
+    updatedAt: Date.now(),
   };
 
-  await db.insert(notes).values(initialRow);
+  const [inserted] = await db.insert(notes).values(initialRow).onConflictDoNothing().returning({id:notes.id});
+  if (!inserted) {
+    const [existing] = await db.select().from(notes).where(eq(notes.id,id));
+    return withCors(request, NextResponse.json({note:serializeNote(existing)}));
+  }
 
   if (useAi) {
     after(async () => {

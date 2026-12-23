@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { hiddenFromMcp, isRawOnly, reviewState } from "../src/lib/note-policy";
+
+test("legacy Raw Only fallback and timed review",()=>{
+  const note = {providerUsed:"raw-only",metadata:{}};
+  assert.equal(isRawOnly(note),true);
+  assert.equal(isRawOnly({...note,metadata:{rawOnly:false}}),false);
+  assert.equal(hiddenFromMcp({...note,metadata:{rawOnly:false,hideFromMcp:true}}),true);
+  const later = {...note,metadata:{reviewState:"later" as const,reviewAfter:100}};
+  assert.equal(reviewState(later,99),"later");
+  assert.equal(reviewState(later,100),"new");
+});
+
+test("short Auto, explicit Raw Only and project permissions agree across MCP, detail and Review",async()=>{
+  process.env.DATABASE_URL="file:"+join(mkdtempSync(join(tmpdir(),"zero5-")),"test.db");
+  process.env.APP_PASSWORD="";
+  const {POST:capture}=await import("../src/app/api/notes/route");
+  const {PATCH}=await import("../src/app/api/notes/[id]/route");
+  const mcp=await import("../src/app/api/mcp/route");
+  const review=await import("../src/app/api/review/route");
+  const {PUT}=await import("../src/app/api/settings/route");
+  const {getDbClient}=await import("../src/db/index");
+  const req=(body:unknown,method="POST")=>new Request("http://localhost/",{method,body:JSON.stringify(body)});
+  const auto=(await (await capture(req({text:"One short idea",mode:"auto"}))).json()).note;
+  const raw=(await (await capture(req({text:"Private idea",mode:"raw"}))).json()).note;
+  const list=async()=> (await (await mcp.GET(new Request("http://localhost/"))).json()).notes;
+  const patch=async(id:string,payload:unknown)=>PATCH(req(payload,"PATCH"),{params:Promise.resolve({id})});
+  assert(!isRawOnly(auto));
+  assert(isRawOnly(raw));
+  assert.equal((await list()).length,1);
+  assert.equal((await list())[0].id,auto.id);
+  assert.equal((await patch(raw.id,{action:"reprocess"})).status,400);
+  assert.equal((await review.POST(req({ids:[raw.id],provider:"groq",question:""}))).status,400);
+  assert.equal((await patch(auto.id,{hideFromMcp:true})).status,200);
+  assert.equal((await list()).length,0);
+  await patch(auto.id,{hideFromMcp:false});
+  const setAccess=(enabled:boolean)=>PUT(req({mcpHiddenProjects:enabled?[]:["default"]},"PUT"));
+  assert.equal((await setAccess(false)).status,200);
+  assert.equal((await list()).length,0);
+  assert.equal((await mcp.POST(req({sourceIds:[auto.id],text:"test"}))).status,409);
+  await setAccess(true);
+  assert.equal((await list()).length,1);
+  await review.PATCH(req({projectId:"default",ids:[auto.id],state:"later",reviewAfter:1},"PATCH"));
+  assert.equal((await list())[0].metadata.reviewState,"new");
+  getDbClient().close();
+});
