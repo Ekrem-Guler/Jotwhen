@@ -15,6 +15,7 @@
         placeholder="Quick note... (Enter to save)"
         autofocus
       ></textarea>
+      <div id="previewRow" hidden><span id="previewTime"></span> <button type="button" id="flipTime"></button></div>
 
       <div id="replyRow" class="reply-row hidden">
         <select id="parentSelect" title="Add as comment to a note">
@@ -30,6 +31,19 @@
         </button>
       </div>
 
+      <div class="quick-actions">
+        <select id="mode" title="Auto skips tasks, reminders and up to 8 words. /raw, /ai, /task override once.">
+          <option value="auto">Auto</option>
+          <option value="raw">Raw Only</option>
+          <option value="ai">Always AI</option>
+        </select>
+        <button id="tasksBtn" type="button">✓ Complete · F2</button>
+      </div>
+      <dialog id="taskPicker">
+        <input id="taskQuery" placeholder="Find a task…" autofocus />
+        <div id="taskResults"></div>
+        <small>↑ ↓ Select · Enter Complete · Esc Cancel</small>
+      </dialog>
       <div id="statusLine" class="status hidden"></div>
 
       <div class="bar">
@@ -50,7 +64,8 @@
             </svg>
           </button>
           <select id="remindSelect" title="Remind me">
-            <option value="">Auto / None</option>
+            <option value="">Auto</option>
+            <option value="off">No reminder</option>
             <option value="15">15m</option>
             <option value="60">1h</option>
             <option value="180">3h</option>

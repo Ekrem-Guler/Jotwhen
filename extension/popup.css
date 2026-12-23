@@ -256,3 +256,12 @@ select:focus {
 .hidden {
   display: none !important;
 }
+.quick-actions { display:flex; justify-content:space-between; margin:6px 0; }
+#tasksBtn, #taskResults button { background:white; border:0; border-radius:8px; padding:6px; color:#116849; cursor:pointer; }
+#taskPicker { width:300px; padding:12px; border:1px solid #ddd; border-radius:14px; }
+#taskQuery { padding:6px; width:100%; }
+#taskResults { margin:6px 0; max-height:90px; overflow:auto; }
+#taskResults button { display:block; width:100%; text-align:left; }
+#taskResults button.chosen, #taskResults button:hover, #tasksBtn { background:#ecfdf5; }
+#previewRow { font-size:12px; padding:7px; color:#845300; background:#fff8e6; }
+#flipTime { border:none; background:transparent; color:inherit; text-decoration:underline; cursor:pointer; }

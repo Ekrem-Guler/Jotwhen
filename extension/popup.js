@@ -1,6 +1,11 @@
 const ext = typeof browser !== "undefined" ? browser : chrome;
 const DEFAULT_SERVER_URL = "http://localhost:3000";
 
+const mode = document.getElementById("mode");
+mode.addEventListener("change", () => {
+  void storageSet({ mode: mode.value });
+  noteInput.focus();
+});
 const noteInput = document.getElementById("noteInput");
 const projectSelect = document.getElementById("projectSelect");
 const replyRow = document.getElementById("replyRow");
@@ -164,7 +169,7 @@ function populateProjects(projects, selectedId) {
 
 async function refreshBootstrap(selectedProjectId) {
   try {
-    const res = await fetch(`${serverUrl}/api/bootstrap`, {
+    const res = await fetch(`${serverUrl}/api/bootstrap?capture=extension`, {
       method: "GET",
       headers: buildHeaders(),
     });
@@ -193,9 +198,11 @@ async function init() {
     "serverUrl",
     "appPassword",
     "lastProjectId",
+    "mode",
     "cachedProjects",
     "cachedNotes",
   ]);
+  mode.value = saved.mode || "auto";
   serverUrl = normalizeUrl(saved.serverUrl);
   appPassword = saved.appPassword || "";
   serverUrlInput.value = serverUrl;
@@ -244,7 +251,7 @@ async function sendNote() {
       t.setDate(t.getDate() + 1);
       t.setHours(9, 0, 0, 0);
       remindAt = t.getTime();
-    } else if (remindPreset) {
+    } else if (remindPreset && remindPreset !== "off") {
       remindInMinutes = Number(remindPreset);
     }
 
@@ -255,7 +262,10 @@ async function sendNote() {
         text,
         projectId,
         parentId,
-        useAi: true,
+        mode: mode.value,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        ...(schedule?.at && !remindPreset ? {previewTime:schedule.reference,previewAt:schedule.at,switchPeriod:!!schedule.flip} : {}),
+        disableReminder: remindPreset === "off",
         remindAt,
         remindInMinutes,
       }),
@@ -285,9 +295,12 @@ async function sendNote() {
     }
 
     noteInput.value = "";
+    queuePreview();
     charCount.textContent = "0/500";
-    showStatus(parentId ? "Comment saved ✓" : "Saved ✓", "ok");
-    setTimeout(() => window.close(), 380);
+    const at = data.note?.remindAt;
+    const label = data.note?.metadata?.repeat?.label;
+    showStatus(at ? (label || "Reminder") + " · " + new Date(at).toLocaleString() : parentId ? "Comment saved ✓" : "Saved ✓", "ok");
+    setTimeout(() => window.close(), at ? 1400 : 380);
   } catch {
     showStatus(`Cannot reach ${serverUrl}`, "err");
     sending = false;
@@ -429,3 +442,109 @@ saveSettingsBtn.addEventListener("click", async () => {
 });
 
 void init();
+
+const picker = document.getElementById("taskPicker");
+const query = document.getElementById("taskQuery");
+const results = document.getElementById("taskResults");
+let tasks = [], filtered = [], selected = 0, completing = false;
+
+async function complete(task) {
+  if (completing || !task) return;
+  completing = true;
+  try {
+    const res = await fetch(serverUrl + "/api/tasks", {
+      method: "POST", headers: buildHeaders(), body: JSON.stringify({ id: task.id, remindAt: task.occurrence }),
+    });
+    if (!res.ok) throw new Error();
+    picker.close();
+    showStatus("Task completed", "ok");
+  } catch {
+    results.textContent = "Could not complete task. Reopen to retry.";
+  } finally { completing = false; }
+}
+
+function drawTasks() {
+  results.replaceChildren();
+  filtered.forEach((t, i) => {
+    const button = document.createElement("button");
+    button.textContent = t.project + " · " + t.title;
+    button.classList.toggle("chosen", i === selected);
+    button.onclick = () => complete(t);
+    results.appendChild(button);
+  });
+  if (!filtered.length) results.textContent = "No matching tasks";
+  results.children[selected]?.scrollIntoView({ block: "nearest" });
+}
+
+query.oninput = () => {
+  selected = 0;
+  filtered = tasks.filter(t => [t.title, t.raw, t.project].join(" ").toLowerCase().includes(query.value.trim().toLowerCase()));
+  drawTasks();
+};
+query.onkeydown = e => {
+  if (e.key === "Enter" && !e.repeat && !e.isComposing) void complete(filtered[selected]);
+  if (["ArrowUp", "ArrowDown"].includes(e.key) && filtered.length) {
+    e.preventDefault();
+    selected = (selected + (e.key === "ArrowDown" ? 1 : -1) + filtered.length) % filtered.length;
+    drawTasks();
+  }
+};
+
+async function openTasks() {
+  if (picker.open) return;
+  query.value = "";
+  tasks = filtered = [];
+  results.textContent = "Loading…";
+  picker.showModal();
+  query.focus();
+  try {
+    const res = await fetch(serverUrl + "/api/tasks", { headers: buildHeaders(), cache: "no-store" });
+    if (!res.ok) throw new Error();
+    tasks = (await res.json()).tasks;
+    query.oninput();
+  } catch { results.textContent = "Unable to load tasks."; }
+}
+document.getElementById("tasksBtn").onclick = openTasks;
+document.addEventListener("keydown", e => {
+  if (e.key === "F2") { e.preventDefault(); void openTasks(); }
+});
+
+const previewRow = document.getElementById("previewRow");
+const flipTime = document.getElementById("flipTime");
+let schedule = null;
+let serial = 0;
+function showPreview() {
+  previewRow.hidden = !schedule?.at;
+  if (previewRow.hidden) return;
+  document.getElementById("previewTime").textContent = new Date(schedule.at).toLocaleString(undefined,
+    {weekday:"short", month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}) +
+    (schedule.label ? " · ↻ "+schedule.label : "");
+  flipTime.hidden = !schedule.alternate;
+  if (!flipTime.hidden) flipTime.textContent = "Switch to "+new Date(schedule.alternate).toTimeString().slice(0,5);
+}
+function queuePreview() {
+  const request = ++serial;
+  schedule = null;
+  showPreview();
+  const text = noteInput.value.trim();
+  if (!text || remindSelect.value || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(serverUrl)) return;
+  setTimeout(async ()=>{
+    if (request !== serial) return;
+    try {
+      const res = await fetch(serverUrl+"/api/reminders/preview", {method:"POST",headers:buildHeaders(),
+        body:JSON.stringify({text,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone})});
+      if (!res.ok) return;
+      const data = await res.json();
+      if (request === serial) { schedule = data; showPreview(); }
+    } catch { /* capture still works without a preview */ }
+  },180);
+}
+flipTime.addEventListener("click", ()=>{
+  if (!schedule?.alternate) return;
+  [schedule.at,schedule.alternate] = [schedule.alternate,schedule.at];
+  schedule.flip = !schedule.flip;
+  showPreview();
+  noteInput.focus();
+});
+noteInput.addEventListener("input",queuePreview);
+remindSelect.addEventListener("change",queuePreview);
