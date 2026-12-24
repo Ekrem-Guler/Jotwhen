@@ -6,6 +6,8 @@
 
 [Try the demo](https://zeronote-demo.leapingmelon64.chatgpt.site) · [Quick start](#quick-start) · [Guide](docs/guide.md)
 
+The demo is a simplified version with sample data. Notes stay in your browser tab unless you run the agent, which sends them to Groq.
+
 ![The ZeroNote inbox, with a recurring reminder recognized while typing](docs/images/capture.png)
 
 ## What it does
