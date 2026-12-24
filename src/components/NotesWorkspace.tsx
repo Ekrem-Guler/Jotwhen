@@ -2,7 +2,7 @@
 
 import { hiddenFromMcp, isRawOnly, reviewState } from "@/lib/note-policy";
 import { activeOccurrence } from "@/lib/recurrence";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   CheckSquare,
   Wrench,
@@ -43,13 +43,16 @@ import type {
   ClientProject,
   ClientSpace,
 } from "@/lib/serializers";
-import { CaptureBar } from "./CaptureBar";
+import { CaptureBar, type Draft } from "./CaptureBar";
 import { SettingsModal } from "./SettingsModal";
 import { PinLockScreen } from "./PinLockScreen";
 import { ConfirmDialog, type DeleteDialogState } from "./ConfirmDialog";
 import { Review, Related } from "./Review";
 import { TaskPicker } from "./TaskPicker";
 import { OfflineQueue } from "./OfflineQueue";
+import { ReminderQuestion } from "./ReminderQuestion";
+import { Stem } from "./Stem";
+import { whenLine } from "@/lib/when";
 import { NoteEditor } from "./NoteEditor";
 import { reminderRequest } from "@/lib/reminder-parser";
 import { askTime } from "@/lib/reminder-question";
@@ -126,6 +129,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
   const [viewMode, setViewMode] = useState<"ai" | "titles" | "raw">("ai");
   const [openMenuNoteId, setOpenMenuNoteId] = useState<string | null>(null);
   const [askId, setAskId] = useState<string | null>(null);
+  const [askRow, setAskRow] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
@@ -349,6 +354,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           : "Series completed");
       }
       setNotes(prev => prev.map(n => n.id === noteId ? updated : n));
+      return true;
     } catch {
       setToastError("Could not update note.");
     }
@@ -356,12 +362,12 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
 
   function addNote(newNote: ClientNote) {
     setNotes((prev) => [newNote, ...prev.filter(n => n.id !== newNote.id)]);
-    if (newNote.metadata.needsTime) setAskId(newNote.id);
+    if (newNote.metadata.needsTime) { setAskRow(false); setAskId(newNote.id); }
   }
-  const askNote = notes.find(n => n.id === askId && needsTime(n));
+  const askNote = notes.find(n => n.id === askId && (askRow || needsTime(n)));
   const ask = askNote && {
     note: askNote,
-    onAnswer: (payload: Record<string, unknown>) => void handlePatchNote(askNote.id, payload),
+    onAnswer: (payload: Record<string, unknown>) => void handlePatchNote(askNote.id, payload).then(saved => { if (saved) setAskId(null); }),
     onLater: () => setAskId(null),
   };
 
@@ -457,7 +463,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
     setFocusedNoteId(null); setComposeHeroMode(true);
   }
   const showCenteredHero =
-    !loading && ((projectNotes.length === 0 && inbox && !searching) || composeHeroMode) && !focusedNote;
+    !loading && composeHeroMode && !focusedNote;
 
   function renderSpaceIcon(kind: string) {
     if (kind === "tasks") return <CheckSquare className="h-3.5 w-3.5" />;
@@ -660,6 +666,217 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
     );
   }
 
+  const home = layoutMode === "list";
+  const hung = filteredNotes.filter(n => n.remindAt && !n.remindedAt && !n.metadata.isCompleted);
+  const done = filteredNotes.filter(n => n.metadata.isCompleted);
+  const loose = filteredNotes.filter(n => !hung.includes(n) && !done.includes(n));
+  const displayMode = <label className="display-mode"><SlidersHorizontal size={14}/>
+    <select aria-label="Display notes" value={viewMode} onChange={e=>setViewMode(e.target.value as typeof viewMode)}>
+      <option value="ai">Summary</option><option value="titles">Titles</option><option value="raw">Raw inputs</option>
+    </select></label>;
+
+  function askInRow(id: string) {
+    setAskRow(true); setAskId(id);
+  }
+
+  function renderNoteRow(note: ClientNote, hung = false) {
+    const sp = spaceMap.get(note.spaceId);
+    const isTaskSpace = sp?.kind==="tasks";
+    const isResourceSpace = sp?.kind==="resources";
+    const isDone = Boolean(note.metadata.isCompleted);
+    const isRaw =
+      viewMode === "raw" ||
+      Boolean(note.metadata.showRawOnly);
+
+    return <Fragment key={note.id}>
+      <div
+        data-note={note.id}
+        onClick={() => {setEditId(null);setFocusedNoteId(note.id);}}
+        onKeyDown={e=>{
+          if (e.target!==e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+          if (e.key==="Enter" || e.key==="e") {
+            e.preventDefault();
+            setEditId(e.key==="e"?note.id:null);
+            setFocusedNoteId(note.id);
+          }
+        }}
+        tabIndex={0}
+        className="note-row group"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          {isTaskSpace || note.remindAt ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handlePatchNote(note.id, {
+                  toggleCompleted: true, occurrence: activeOccurrence(note.metadata.repeat, note.remindAt),
+                });
+              }}
+              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
+                isDone
+                  ? "border-blue-600 bg-blue-600 text-white"
+                  : "border-zinc-300 bg-white hover:border-blue-600"
+              }`}
+            >
+              {isDone && <Check className="h-3 w-3" />}
+            </button>
+          ) : (
+            <span className="note-symbol" data-kind={sp?.kind}>{renderSpaceIcon(sp?.kind ?? "custom")}</span>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span
+                className={`truncate text-sm font-medium ${
+                  isDone
+                    ? "line-through text-zinc-400"
+                    : "text-zinc-900"
+                }`}
+              >
+                {isRaw
+                  ? note.rawText
+                  : note.title || note.rawText}
+              </span>
+
+              {!isRaw &&
+                isResourceSpace &&
+                note.metadata.categoryTag && (
+                  <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                    {note.metadata.categoryTag}
+                  </span>
+                )}
+
+              {!isRaw &&
+                isResourceSpace &&
+                note.metadata.officialUrl && (
+                  <a
+                    href={note.metadata.officialUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    title={note.metadata.officialUrl}
+                    className="shrink-0 text-zinc-400 hover:text-blue-600"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+
+              {!isRaw && note.metadata.dueDate && (
+                <span className="shrink-0 inline-flex items-center gap-1 text-[11px] text-amber-700">
+                  <Calendar className="h-3 w-3" />
+                  {note.metadata.dueDate}
+                </span>
+              )}
+
+              {!hung && note.remindAt && !note.remindedAt && (
+                <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                  <Bell className="h-2.5 w-2.5" />
+                  {note.metadata.repeat && `↻ ${note.metadata.repeat.label} · `}{formatReminderLabel(note.remindAt)}
+                </span>
+              )}
+
+              {needsTime(note) && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    askInRow(note.id);
+                  }}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 hover:bg-amber-100"
+                >
+                  <Bell className="h-2.5 w-2.5" />
+                  {askTime(reminderRequest(note.rawText) ?? "en").question}
+                </button>
+              )}
+
+              {!isRaw &&
+                note.metadata.subtasks &&
+                note.metadata.subtasks.length > 0 && (
+                  <span className="shrink-0 font-mono text-[10px] text-zinc-400">
+                    {
+                      note.metadata.subtasks.filter(
+                        (s) => s.done
+                      ).length
+                    }
+                    /{note.metadata.subtasks.length}
+                  </span>
+                )}
+
+              {note.parentId &&
+                noteMap.get(note.parentId) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFocusedNoteId(note.parentId);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 hover:bg-zinc-200"
+                    title="Go to parent note"
+                  >
+                    <CornerDownRight className="h-2.5 w-2.5" />
+                    <span className="max-w-[110px] truncate">
+                      {noteMap.get(note.parentId)!
+                        .title ||
+                        noteMap.get(note.parentId)!
+                          .rawText}
+                    </span>
+                  </button>
+                )}
+
+              {(childCountsByNoteId[note.id] || 0) >
+                0 && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
+                  <MessageSquare className="h-2.5 w-2.5" />
+                  {childCountsByNoteId[note.id]}
+                </span>
+              )}
+
+              {!isRaw &&
+                note.status === "processing" && (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
+                )}
+            </div>
+
+            {hung && <p className="hung-when">
+              {whenLine(note.remindAt!, clock, note.metadata.repeat?.label)}
+            </p>}
+            {!isRaw &&
+              viewMode === "ai" &&
+              note.status !== "processing" &&
+              note.summary && (
+                <p className="truncate text-xs text-zinc-500 mt-0.5">
+                  {renderHighlightedText(note.summary)}
+                </p>
+              )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1 opacity-60 group-hover:opacity-100">
+          {isRawOnly(note) && <span title="Raw Only · Hidden from MCP" className="hidden text-xs sm:inline">Raw Only</span>}
+          {!note.remindAt && <time className="note-time">{new Date(note.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</time>}
+          {note.suggestedSpace && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleAcceptSuggestedSpace(
+                  note.id,
+                  note.suggestedSpace!
+                );
+              }}
+              className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
+            >
+              + {note.suggestedSpace}
+            </button>
+          )}
+          {renderNoteActionsMenu(note)}
+        </div>
+      </div>
+      {askId === note.id && askRow && ask && <ReminderQuestion {...ask}/>}
+    </Fragment>;
+  }
+
   const destinations = [
     {label:"Inbox",Icon:Inbox,action:()=>navigate("list"),current:inbox,count:visibleProjectNotes.length},
     {label:"Review",Icon:Layers,action:()=>navigate("review","ideas"),current:layoutMode==="review",count:reviewCount},
@@ -671,7 +888,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
       <div className="flex items-center justify-between px-5 py-6">
         <button onClick={()=>navigate("list")} className="flex items-center gap-2.5">
           <span className="brand-mark" aria-hidden/>
-          <span className="text-[21px] font-bold tracking-[-.055em]">Jotwhen</span>
+          <span className="font-editorial text-[22px]">Jotwhen</span>
         </button>
         <button
           type="button"
@@ -953,6 +1170,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
   return (
     <div
       onClick={() => setOpenMenuNoteId(null)}
+      data-home={home && !focusedNote && !showCenteredHero || undefined}
       className="workspace flex h-dvh w-full overflow-hidden text-zinc-900"
     >
       {/* Desktop Left Sidebar */}
@@ -981,7 +1199,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           <button aria-label="Open navigation" className="md:hidden" onClick={()=>setMobileDrawerOpen(true)}><Menu size={20}/></button>
           {!sidebarOpen && <button aria-label="Show sidebar" className="hidden md:block" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
           <span className="brand-mark md:hidden" role="img" aria-label="Jotwhen"/>
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{activeProject.name}</span>
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{activeProject.name}{layoutMode==="list" && !inbox && " · "+title}</span>
           {hasProcessingNotes && <Loader2 className="animate-spin" size={15}/>}
           <button title="Search" aria-label="Search" onClick={()=>{setSearching(!searching);setSearchQuery("");setFocusedNoteId(null);setComposeHeroMode(false)}}><Search size={17}/></button>
           <TaskPicker refresh={fetchBootstrap}/>
@@ -1008,17 +1226,14 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           )}
         </div>
 
-        {!focusedNote && !showCenteredHero && !loading &&
+        {!focusedNote && !showCenteredHero && !loading && !home &&
           <div className="page-heading">
             <h1 className="font-editorial">{title}</h1>
             {layoutMode==="review" && <select value={activeSpaceTab} aria-label="Review space" onChange={e=>setActiveSpaceTab(e.target.value)}>
               <option value="all">All spaces</option>
               {spaces.map(sp=><option key={sp.id} value={sp.id}>{sp.name}</option>)}
             </select>}
-            {!reviewing && <label className="display-mode"><SlidersHorizontal size={14}/>
-              <select aria-label="Display notes" value={viewMode} onChange={e=>setViewMode(e.target.value as typeof viewMode)}>
-                <option value="ai">Summary</option><option value="titles">Titles</option><option value="raw">Raw inputs</option>
-              </select></label>}
+            {!reviewing && displayMode}
             {reviewing && !sidebarOpen && <button onClick={()=>navigate("list")} className="text-sm">Inbox</button>}
           </div>}
         {reviewing && (
@@ -1043,9 +1258,9 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
             <div className="w-full max-w-2xl space-y-7">
               <div className="space-y-3 text-center">
                 <span className="brand-mark mx-auto block" aria-hidden/>
-                <h2 className="font-editorial text-5xl">{projectNotes.length ? "Capture a note" : "What’s on your mind?"}</h2>
+                <h2 className="font-editorial text-5xl">Capture a note</h2>
                 <p className="mx-auto max-w-sm text-sm leading-relaxed text-zinc-600">
-                  {projectNotes.length ? "Saving to "+activeProject.name : "Write an idea or try “Call Sam tomorrow at 9am”. Jotwhen will pick up the reminder."}
+                  {"Saving to "+activeProject.name}
                 </p>
               </div>
               <CaptureBar voiceDisabled={!!subscription}
@@ -1053,7 +1268,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 activeProjectName={activeProject.name}
                 spaces={spaces}
                 activeSpaceId={reviewing ? "all" : activeSpaceTab}
-                ask={ask}
+                ask={askRow ? undefined : ask}
                 onNoteCreated={(newNote) => {
                   addNote(newNote);
                   setComposeHeroMode(false);
@@ -1569,7 +1784,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                   activeSpaceId={reviewing ? "all" : activeSpaceTab}
                   parentNoteId={focusedNote.id}
                   parentNoteTitle={focusedNote.title || focusedNote.rawText}
-                  ask={ask}
+                  ask={askRow ? undefined : ask}
                   onNoteCreated={addNote}
                   onError={(msg) => setToastError(msg)}
                 />
@@ -1579,6 +1794,44 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
         ) : (
           /* Clean Sectioned List View */
           <>
+            {home && <div className="jot-top">
+              <h1 className="sr-only">{title}</h1>
+              <CaptureBar voiceDisabled={!!subscription}
+                now={clock} hint={!loading && !hung.length} onDraft={setDraft}
+                activeProjectId={activeProject.id}
+                activeProjectName={activeProject.name}
+                spaces={spaces}
+                activeSpaceId={activeSpaceTab}
+                ask={askRow ? undefined : ask}
+                onNoteCreated={addNote}
+                onError={(msg) => setToastError(msg)}
+              />
+            </div>}
+            {home && !loading && !searchQuery.trim() ? <main key={title} className="jot-page">
+              <Stem now={clock}
+                items={[
+                  ...hung.map(n => ({ id: n.id, at: n.remindAt!, note: renderNoteRow(n, true) })),
+                  ...(draft ? [{ id: "draft", at: draft.at, draft: true, note: <p>{draft.text}</p> }] : []),
+                ]}
+                empty="Nothing has a time yet. Say one in a note and it hangs here.">
+                {loose.length > 0 && <div className="whenever">
+                  <h2 className="font-editorial">Whenever <span>{loose.length}</span></h2>
+                  {displayMode}
+                  <p>No time on these. Press a ring to say when.</p>
+                </div>}
+              </Stem>
+              <ul className="loose">
+                {loose.map(n => <li key={n.id}>
+                  <button type="button" className="unset" title="Say when" aria-label={"Say when: " + (n.title || n.rawText)}
+                    aria-expanded={askRow && askId === n.id} onClick={() => askRow && askId === n.id ? setAskId(null) : askInRow(n.id)}/>
+                  <div>{renderNoteRow(n)}</div>
+                </li>)}
+              </ul>
+              {done.length > 0 && <details className="finished">
+                <summary>Done <span>{done.length}</span></summary>
+                {done.map(n => renderNoteRow(n))}
+              </details>}
+            </main> :
             <main key={title} hidden={reviewing} className="flex-1 overflow-y-auto px-5 pb-4">
               <div className="mx-auto w-full max-w-[784px] space-y-8 pb-4">
                 {loading ? (
@@ -1596,219 +1849,13 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                       <span>{showing.length}</span>
                     </div>
                     <div>
-                      {showing.map(note=>{
-                            const sp = spaceMap.get(note.spaceId);
-                            const isTaskSpace = sp?.kind==="tasks";
-                            const isResourceSpace = sp?.kind==="resources";
-                            const isDone = Boolean(note.metadata.isCompleted);
-                            const isRaw =
-                              viewMode === "raw" ||
-                              Boolean(note.metadata.showRawOnly);
-
-                            return (
-                              <div
-                                key={note.id}
-                                data-note={note.id}
-                                onClick={() => {setEditId(null);setFocusedNoteId(note.id);}}
-                                onKeyDown={e=>{
-                                  if (e.target!==e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
-                                  if (e.key==="Enter" || e.key==="e") {
-                                    e.preventDefault();
-                                    setEditId(e.key==="e"?note.id:null);
-                                    setFocusedNoteId(note.id);
-                                  }
-                                }}
-                                tabIndex={0}
-                                className="note-row group"
-                              >
-                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                                  {isTaskSpace || note.remindAt ? (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void handlePatchNote(note.id, {
-                                          toggleCompleted: true, occurrence: activeOccurrence(note.metadata.repeat, note.remindAt),
-                                        });
-                                      }}
-                                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
-                                        isDone
-                                          ? "border-blue-600 bg-blue-600 text-white"
-                                          : "border-zinc-300 bg-white hover:border-blue-600"
-                                      }`}
-                                    >
-                                      {isDone && <Check className="h-3 w-3" />}
-                                    </button>
-                                  ) : (
-                                    <span className="note-symbol" data-kind={sp?.kind}>{renderSpaceIcon(sp?.kind ?? "custom")}</span>
-                                  )}
-
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2">
-                                      <span
-                                        className={`truncate text-sm font-medium ${
-                                          isDone
-                                            ? "line-through text-zinc-400"
-                                            : "text-zinc-900"
-                                        }`}
-                                      >
-                                        {isRaw
-                                          ? note.rawText
-                                          : note.title || note.rawText}
-                                      </span>
-
-                                      {!isRaw &&
-                                        isResourceSpace &&
-                                        note.metadata.categoryTag && (
-                                          <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
-                                            {note.metadata.categoryTag}
-                                          </span>
-                                        )}
-
-                                      {!isRaw &&
-                                        isResourceSpace &&
-                                        note.metadata.officialUrl && (
-                                          <a
-                                            href={note.metadata.officialUrl}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            onClick={(e) => e.stopPropagation()}
-                                            title={note.metadata.officialUrl}
-                                            className="shrink-0 text-zinc-400 hover:text-blue-600"
-                                          >
-                                            <ExternalLink className="h-3 w-3" />
-                                          </a>
-                                        )}
-
-                                      {!isRaw && note.metadata.dueDate && (
-                                        <span className="shrink-0 inline-flex items-center gap-1 text-[11px] text-amber-700">
-                                          <Calendar className="h-3 w-3" />
-                                          {note.metadata.dueDate}
-                                        </span>
-                                      )}
-
-                                      {note.remindAt && !note.remindedAt && (
-                                        <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-                                          <Bell className="h-2.5 w-2.5" />
-                                          {note.metadata.repeat && `↻ ${note.metadata.repeat.label} · `}{formatReminderLabel(note.remindAt)}
-                                        </span>
-                                      )}
-
-                                      {needsTime(note) && (
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setAskId(note.id);
-                                          }}
-                                          className="shrink-0 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 hover:bg-amber-100"
-                                        >
-                                          <Bell className="h-2.5 w-2.5" />
-                                          {askTime(reminderRequest(note.rawText) ?? "en").question}
-                                        </button>
-                                      )}
-
-                                      {!isRaw &&
-                                        note.metadata.subtasks &&
-                                        note.metadata.subtasks.length > 0 && (
-                                          <span className="shrink-0 font-mono text-[10px] text-zinc-400">
-                                            {
-                                              note.metadata.subtasks.filter(
-                                                (s) => s.done
-                                              ).length
-                                            }
-                                            /{note.metadata.subtasks.length}
-                                          </span>
-                                        )}
-
-                                      {note.parentId &&
-                                        noteMap.get(note.parentId) && (
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              setFocusedNoteId(note.parentId);
-                                            }}
-                                            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 hover:bg-zinc-200"
-                                            title="Go to parent note"
-                                          >
-                                            <CornerDownRight className="h-2.5 w-2.5" />
-                                            <span className="max-w-[110px] truncate">
-                                              {noteMap.get(note.parentId)!
-                                                .title ||
-                                                noteMap.get(note.parentId)!
-                                                  .rawText}
-                                            </span>
-                                          </button>
-                                        )}
-
-                                      {(childCountsByNoteId[note.id] || 0) >
-                                        0 && (
-                                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
-                                          <MessageSquare className="h-2.5 w-2.5" />
-                                          {childCountsByNoteId[note.id]}
-                                        </span>
-                                      )}
-
-                                      {!isRaw &&
-                                        note.status === "processing" && (
-                                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
-                                        )}
-                                    </div>
-
-                                    {!isRaw &&
-                                      viewMode === "ai" &&
-                                      note.status !== "processing" &&
-                                      note.summary && (
-                                        <p className="truncate text-xs text-zinc-500 mt-0.5">
-                                          {renderHighlightedText(note.summary)}
-                                        </p>
-                                      )}
-                                  </div>
-                                </div>
-
-                                <div className="flex shrink-0 items-center gap-1 opacity-60 group-hover:opacity-100">
-                                  {isRawOnly(note) && <span title="Raw Only · Hidden from MCP" className="hidden text-xs sm:inline">Raw Only</span>}
-                                  {!note.remindAt && <time className="note-time">{new Date(note.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</time>}
-                                  {note.suggestedSpace && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void handleAcceptSuggestedSpace(
-                                          note.id,
-                                          note.suggestedSpace!
-                                        );
-                                      }}
-                                      className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
-                                    >
-                                      + {note.suggestedSpace}
-                                    </button>
-                                  )}
-                                  {renderNoteActionsMenu(note)}
-                                </div>
-                              </div>
-                            );
-                          })}
+                      {showing.map(note => renderNoteRow(note))}
                         </div>
                       </section>
                 )}
               </div>
-            </main>
+            </main>}
 
-            {layoutMode==="list" && <div className="dock">
-              <div className="mx-auto w-full max-w-[784px]">
-                <CaptureBar voiceDisabled={!!subscription}
-                  activeProjectId={activeProject.id}
-                  activeProjectName={activeProject.name}
-                  spaces={spaces}
-                  activeSpaceId={reviewing ? "all" : activeSpaceTab}
-                  ask={ask}
-                  onNoteCreated={addNote}
-                  onError={(msg) => setToastError(msg)}
-                />
-              </div>
-            </div>}
           </>
         )}
         {!focusedNote && !showCenteredHero && <nav className="bottom-nav md:hidden" aria-label="Mobile workspace">

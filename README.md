@@ -26,8 +26,8 @@ The demo is a simplified version with sample data. Notes stay in your browser ta
 You need [Node.js 22 or newer](https://nodejs.org).
 
 ```sh
-git clone https://github.com/Ekrem-Guler/zero-friction-agent-notes.git
-cd zero-friction-agent-notes
+git clone https://github.com/Ekrem-Guler/jotwhen.git
+cd jotwhen
 npm run setup
 ```
 

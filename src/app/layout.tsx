@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import {
   Plus_Jakarta_Sans,
-  Instrument_Serif,
+  Nunito,
   JetBrains_Mono,
 } from "next/font/google";
 import "./globals.css";
@@ -12,11 +12,10 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700"],
 });
 
-const instrumentSerif = Instrument_Serif({
-  variable: "--font-serif",
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
+// Round ends, like the strokes of the j.
+const nunito = Nunito({
+  variable: "--font-round",
+  subsets: ["latin", "latin-ext"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -54,7 +53,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${plusJakarta.variable} ${nunito.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-white text-zinc-900 selection:bg-blue-100 selection:text-blue-900">
         {children}

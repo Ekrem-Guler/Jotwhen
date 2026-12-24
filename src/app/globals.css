@@ -2,7 +2,7 @@
 
 @theme inline {
   --font-sans: var(--font-sans);
-  --font-serif: var(--font-serif);
+  --font-round: var(--font-round);
   --font-mono: var(--font-mono);
 }
 
@@ -13,7 +13,9 @@ body {
 }
 
 .font-editorial {
-  font-family: var(--font-serif), Georgia, serif;
+  font-family: var(--font-round), system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -.02em;
 }
 
 /* Minimal light scrollbar */
@@ -32,7 +34,8 @@ body {
   background: #d4d4d8;
 }
 
-/* Jotwhen: blue for actions, yellow for time, red only for errors and deleting. */
+/* The logo's own colours: ink blue for what you jot, the yellow of a clock face
+   for when. Red is only for errors and deleting. */
 @theme {
   --color-blue-50:#f6f8ff;
   --color-blue-100:#e3e8fd;
@@ -95,7 +98,7 @@ body {
 .topline>button {min-height:36px}
 .page-heading {display:flex;align-items:center;justify-content:space-between;width:100%;margin:0 auto;
   max-width:824px;padding:clamp(18px,4vh,48px) 20px 22px;gap:10px}
-.page-heading h1 {font-size:50px;line-height:1;color:var(--ink);letter-spacing:-.025em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-heading h1 {font-size:38px;line-height:1.15;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page-heading select {font-size:13px;max-width:155px;color:#4a5170;padding:6px 0;background:transparent}
 .display-mode {display:flex;align-items:center;gap:6px;color:#5f6787}
 .list-label {
@@ -140,7 +143,7 @@ body {
   .topline {min-height:49px;padding:0 16px;gap:14px}
   .topline>button {min-width:28px}
   .page-heading {padding-top:15px;padding-bottom:17px}
-  .page-heading h1 {font-size:38px}
+  .page-heading h1 {font-size:30px}
   .page-heading select {font-size:12px}
   .note-row {min-height:54px;padding:10px 0;gap:5px}
   .note-row>div:first-child {gap:10px}
@@ -181,4 +184,151 @@ body {
   .review-tabs {gap:5px}
   .review-tabs button {font-size:11px}
   .review-tabs button span {display:none}
+}
+
+/* The page is the j of the logo. Its dot is a clock, its body the time ahead,
+   and it keeps the logo's proportions: a stroke of 12, a dot of 26, 5 between. */
+:root {--sun:#ffd23f;--ink:#1a2456}
+.jot,.jot-page,.welcome {--stroke:56px;--dot:122px;--space:23px;--bend:98px;--out:56px;--gap:26px;
+  --round:var(--font-round),system-ui,sans-serif}
+/* Both keep room for the scrollbar, or the dot drifts off its stem. */
+.jot-top,.jot-page {scrollbar-gutter:stable}
+.jot-top {flex:none;overflow:hidden;padding:24px 32px 0}
+.jot,.stem,.loose,.finished {width:100%;max-width:912px;margin-inline:auto;padding-left:var(--out)}
+.jot {display:grid;grid-template-columns:var(--dot) minmax(0,1fr);grid-template-areas:"dot panel" "dot reading";column-gap:var(--gap)}
+.clock {grid-area:dot;width:var(--dot);height:var(--dot);align-self:start;display:block}
+.jot-panel {grid-area:panel;position:relative;background:var(--color-blue-600);color:white;border:0;border-radius:26px;padding:18px 16px 12px 24px;box-shadow:none}
+.jot-panel:focus-within {box-shadow:0 0 0 4px var(--color-blue-200)}
+.jot-text {position:relative;font:700 28px/1.3 var(--round);letter-spacing:-.01em}
+.jot-text:has(textarea:not(:placeholder-shown)) {font-size:clamp(20px,2.6vw,28px)}
+.jot-text>div {white-space:pre-wrap;overflow-wrap:break-word;max-height:7.8em;overflow:hidden;color:white}
+.jot-text mark {background:none;color:var(--sun)}
+.jot-text textarea {position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;margin:0;border:0;resize:none;overflow:auto;
+  font:inherit;letter-spacing:inherit;background:none;color:transparent;caret-color:white;outline:0;scrollbar-width:none}
+.jot-text textarea::placeholder {color:#d3dafc;opacity:1}
+.jot-text textarea::selection {background:#ffffff45;color:transparent}
+:is(.jot,.welcome) .jot-panel select {color:white;background:#ffffff1f;border-radius:99px;padding:4px 8px;font-weight:600}
+:is(.jot,.welcome) .jot-panel select option {color:var(--ink);background:white}
+:is(.jot,.welcome) .jot-panel [aria-label="Reminder"] {background:none;padding:0}
+:is(.jot,.welcome) .jot-panel .inline-flex {background:#ffffff1f;border-color:transparent}
+:is(.jot,.welcome) .jot-panel .inline-flex svg {color:white}
+:is(.jot,.welcome) .jot-panel span.text-zinc-500 {color:#e3e8fd}
+:is(.jot,.welcome) .jot-panel [title^="Voice"] {color:white}
+:is(.jot,.welcome) .jot-panel [title^="Voice"]:hover {background:#ffffff26}
+:is(.jot,.welcome) .jot-panel [title^="Voice"]:disabled {opacity:.45}
+:is(.jot,.welcome) .jot-panel [title="Send"] {width:auto;min-width:76px;height:40px;padding:0 18px;border-radius:99px;background:white;color:var(--color-blue-700);
+  font:800 15px var(--round);white-space:nowrap}
+:is(.jot,.welcome) .jot-panel [title="Send"]:hover {background:var(--sun);color:var(--ink)}
+:is(.jot,.welcome) .jot-panel [title="Send"]:disabled {background:#ffffff26;color:#e3e8fd}
+.jot .reminder-question {margin-bottom:12px}
+.reading {grid-area:reading;display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;min-height:46px;padding:8px 0 0 24px;font-size:14px;color:#4a5170}
+.reading strong {font:800 26px/1.25 var(--round);font-variant-numeric:tabular-nums;color:var(--ink);border-radius:10px}
+.reading strong[data-set] {background:var(--sun);padding:0 9px;margin-left:-9px}
+.reading button {min-height:32px;margin:0!important;color:var(--color-blue-700);text-underline-offset:3px}
+
+.jot-page {flex:1;overflow-y:auto;overflow-x:hidden;padding:0 32px 40px}
+.stem {position:relative;--left:calc(var(--out) + (var(--dot) - var(--stroke))/2)}
+.stem ol,.stem-empty,.stem-lead,.stem-end>div {padding-left:calc(var(--dot) + var(--gap))}
+.stem::before {content:"";position:absolute;left:var(--left);width:var(--stroke);top:var(--space);bottom:calc(var(--bend) - 2px);
+  background:var(--color-blue-600);border-radius:var(--stroke) var(--stroke) 0 0}
+.stem ol {padding-top:calc(var(--space) + 8px)}
+.stem li,.stem-lead {position:relative}
+.stem li {margin-left:calc(-1*(var(--dot) + var(--gap)));padding-left:calc(var(--dot) + var(--gap))}
+.stem time {position:absolute;left:calc((var(--dot) - var(--stroke))/2);width:var(--stroke);text-align:center;color:white;
+  font:800 16px/30px var(--round);font-variant-numeric:tabular-nums}
+.stem [data-draft] time {background:var(--sun);color:var(--ink)}
+.stem [data-draft] p {font:700 17px/30px var(--round);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stem [data-draft] p::after {content:"not saved yet";margin-left:12px;font:500 12px var(--font-sans);color:#5f6787}
+.stem .note-row {border:0;padding:0 5px 0 0;min-height:30px;align-items:flex-start}
+.stem .note-row>div:first-child {align-items:flex-start}
+.stem .note-row>div:first-child>button {margin-top:7px}
+.stem .note-row .truncate.text-sm {font:700 17px/30px var(--round);color:var(--ink)}
+.hung-when {font-size:13px;color:#6b4e00}
+.stem-empty {padding-top:calc(var(--space) + 8px);min-height:92px;font-size:14px;line-height:1.5;color:#4a5170;max-width:32em;box-sizing:content-box}
+.stem-end {position:relative;min-height:var(--bend);display:flex;align-items:flex-end}
+.stem-end>div {width:100%}
+.tail {position:absolute;bottom:0;left:calc((var(--dot) + var(--stroke))/2 - var(--stroke)*31/12);width:calc(var(--stroke)*31/12);height:var(--bend);overflow:visible;
+  fill:none;stroke:var(--color-blue-600);stroke-width:12;stroke-linecap:round}
+.tail.short {display:none}
+.whenever {display:grid;grid-template-columns:1fr auto;align-items:end;gap:0 16px;padding-top:28px}
+.whenever h2 {white-space:nowrap;font-size:30px;line-height:1.15;color:var(--ink)}
+.whenever h2 span,.finished summary span {font:600 14px var(--font-sans);letter-spacing:0;color:#5f6787;margin-left:6px}
+.whenever p {font-size:13px;color:#5f6787;grid-column:1/-1}
+.whenever select {font-size:13px;color:#4a5170;background:transparent;padding:4px 0}
+.loose {margin-top:18px}
+.loose li {display:grid;grid-template-columns:var(--dot) minmax(0,1fr);column-gap:var(--gap);align-items:start}
+.unset {justify-self:center;margin-top:13px;width:32px;height:32px;border-radius:50%;border:5px solid var(--color-blue-200);background:white;transition:border-color .15s,background .15s}
+.unset:hover,.unset[aria-expanded="true"] {border-color:var(--sun);background:var(--sun)}
+.jot-page .reminder-question {margin:4px 0 12px;padding:12px 14px}
+.finished {margin-top:28px;font-size:14px}
+.finished>* {margin-left:calc(var(--dot) + var(--gap))}
+.finished summary {width:max-content;cursor:pointer;font:800 18px var(--round);color:var(--ink);padding:6px 0}
+.workspace[data-home] .new-note {background:var(--color-blue-100);color:var(--color-blue-700)}
+.workspace[data-home] .new-note:hover {background:var(--color-blue-200)}
+.workspace[data-home] .new-note kbd {color:var(--color-blue-700);border-color:var(--color-blue-300)}
+@media(max-width:1023px) {
+  .jot,.jot-page,.welcome {--stroke:36px;--dot:78px;--space:15px;--bend:51px;--out:0px;--gap:14px}
+  .jot-top {padding:12px 16px 0}
+  .jot {grid-template-areas:"panel panel" "dot reading";row-gap:12px}
+  .jot-panel {border-radius:22px;padding:14px 12px 10px 16px}
+  .jot-text,.jot-text:has(textarea:not(:placeholder-shown)) {font-size:21px}
+  :is(.jot,.welcome) .jot-panel .flex-wrap>span {display:none}
+  :is(.jot,.welcome) .jot-panel [title="Send"] {padding:0 14px}
+  .reading {padding:0;align-content:center}
+  .jot-page {padding:0 16px 28px}
+  .stem time {font-size:12px}
+  .jot-page [data-draft] p::after {display:none}
+  .loose li {grid-template-columns:36px minmax(0,1fr);column-gap:10px}
+  .loose .unset {margin-top:9px;width:30px;height:30px}
+  .finished>* {margin-left:46px}
+  .whenever {padding-top:18px}
+  .whenever h2 {font-size:25px}
+  .whenever svg,.tail {display:none}
+  .tail.short {display:block;left:calc((var(--dot) + var(--stroke))/2 - var(--stroke)*23/12);width:calc(var(--stroke)*23/12)}
+}
+@media(prefers-reduced-motion:reduce) {.unset {transition:none}}
+
+.jot-page span.text-zinc-400,.finished .line-through {color:#5f6787}
+
+/* The intro page is the same j, drawn larger. */
+.welcome {min-height:100dvh;padding:0 32px 56px;background:white;color:var(--ink);overflow-x:hidden}
+.welcome>header,.welcome>footer {display:flex;align-items:center;justify-content:space-between;max-width:1040px;margin:auto;padding:22px 0}
+.welcome>footer {padding-left:272px}
+.welcome>header>span {display:flex;align-items:center;gap:10px;font-size:22px}
+.welcome a {color:var(--color-blue-700);font-weight:600;text-underline-offset:4px;text-decoration:underline}
+.welcome .jot,.welcome .stem,.welcome .loose {--stroke:72px;--dot:156px;--space:30px;--bend:126px;--out:72px;--gap:44px;max-width:1040px}
+.welcome .jot {grid-template-areas:"dot title";align-items:center;padding-top:26px}
+.welcome h1 {grid-area:title;font-size:clamp(56px,8.4vw,104px);line-height:.94;letter-spacing:-.035em}
+.welcome .stem-lead {padding-top:calc(var(--space) + 14px)}
+.welcome .stem-lead>time {top:calc(var(--space) + 28px)}
+.welcome .stem-lead>p {max-width:39em;margin-top:18px;font-size:16px;line-height:1.6;color:#4a5170}
+.welcome .stem ol {padding-top:26px}
+.welcome .stem time {font-size:20px}
+.said,.welcome .stem [data-draft] p {font:700 21px/30px var(--round);color:var(--ink);overflow-wrap:anywhere;white-space:normal}
+.aside {font-size:14px;color:#5f6787}
+.welcome .hung-when {font-size:15px}
+.welcome .stem-end h2 {font-size:clamp(28px,4vw,42px);line-height:1.05;padding-top:40px}
+.welcome .loose {margin-top:30px;display:grid;gap:26px}
+.welcome .loose p {max-width:39em;font-size:16px;line-height:1.6;color:#4a5170}
+.welcome .loose .said {font-size:21px;line-height:34px;color:var(--ink)}
+.welcome .loose h3 {font:800 21px/28px var(--round);padding:3px 0}
+.welcome .stem [data-draft] p::after {content:"not added yet"}
+.welcome .unset {margin-top:0;width:36px;height:36px;pointer-events:none}
+.welcome code {white-space:nowrap;font:600 14px var(--font-mono);background:var(--color-blue-50);border:1px solid var(--color-blue-100);border-radius:6px;padding:2px 6px;color:var(--ink)}
+.try-row {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:12px;min-height:42px;font-size:14px}
+.try-row button {text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.try-row [title="Send"] {margin-left:auto;text-decoration:none}
+.welcome :focus-visible:not(textarea) {outline:3px solid var(--sun);outline-offset:3px;border-radius:6px}
+@media(max-width:1023px) {
+  .welcome {padding:0 16px 40px}
+  .welcome .jot,.welcome .stem,.welcome .loose {--stroke:36px;--dot:78px;--space:15px;--bend:51px;--out:0px;--gap:14px}
+  .welcome>header {padding:14px 0}
+  .welcome>footer {padding-left:46px}
+  .welcome .jot {padding-top:10px}
+  .welcome h1 {font-size:min(13.4vw,56px)}
+  .welcome .stem time {font-size:12px}
+  .welcome .stem-lead>p,.welcome .loose p {font-size:15px}
+  .said,.welcome .stem [data-draft] p {font-size:18px;line-height:26px}
+  .welcome .stem time {line-height:26px}
+  .try-row [title="Send"] {margin-left:0}
 }

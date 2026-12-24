@@ -7,6 +7,9 @@ import type { ClientNote, ClientSpace } from "@/lib/serializers";
 import { captureOrQueue } from "@/lib/outbox";
 import { capturePolicy, parseCapture, type CaptureMode } from "@/lib/capture-policy";
 import { parseReminder, switchPeriod } from "@/lib/reminder-parser";
+import { clockTime, whenLine } from "@/lib/when";
+import { Clock } from "./Clock";
+import { JotText } from "./JotText";
 import { ReminderQuestion, type ReminderAsk } from "./ReminderQuestion";
 
 function readMode(): CaptureMode {
@@ -21,7 +24,13 @@ function subscribe(handler: () => void) {
 const MAX_CHARS = 500;
 const MAX_VOICE_SECONDS = 45;
 
+export type Draft = { text: string; at: number };
+
 interface CaptureBarProps {
+  /** On the main page the bar carries the clock of the j and needs the time. */
+  now?: number;
+  hint?: boolean;
+  onDraft?: (draft: Draft | null) => void;
   voiceDisabled?:boolean;
   activeProjectId: string;
   activeProjectName: string;
@@ -53,6 +62,9 @@ function getSupportedAudioMimeType(): string {
 }
 
 export function CaptureBar({
+  now,
+  hint,
+  onDraft,
   voiceDisabled,
   activeProjectId,
   activeProjectName,
@@ -69,6 +81,7 @@ export function CaptureBar({
   const [remindPreset, setRemindPreset] = useState<
     "" | "off" | "15" | "60" | "180" | "tomorrow" | "custom"
   >("");
+  const [presetAt, setPresetAt] = useState(0);
   const [customRemindValue, setCustomRemindValue] = useState("");
   const [selectedRawSpaceId, setSelectedRawSpaceId] = useState<string | null>(
     null
@@ -84,6 +97,12 @@ export function CaptureBar({
   const other=parsed && switchPeriod(parsed,reference);
   const detected=flip && other ? other : parsed;
   const alternate=flip ? parsed : other;
+  const planned=detected?.at ?? (remindPreset==="custom" ? Date.parse(customRemindValue) || null
+    : remindPreset && remindPreset!=="off" ? presetAt : null);
+  const home=now!==undefined;
+  useEffect(()=>{
+    onDraft?.(planned && capture.text ? {text:capture.text,at:planned} : null);
+  },[onDraft,planned,capture.text]);
   const preview = capturePolicy(capture, remindPreset && remindPreset !== "off" ? 1 : detected?.at ?? null, preferredSpaceId);
   const [submittingText, setSubmittingText] = useState(false);
 
@@ -322,8 +341,20 @@ export function CaptureBar({
   const formatSeconds = (sec: number) =>
     `00:${sec.toString().padStart(2, "0")}`;
 
-  return (
-    <div className="capture">
+  const changeTime = detected && <>
+    {alternate && <button className="underline" type="button" onClick={()=>{setFlip(!flip);inputRef.current?.focus();}}>
+      Switch to {clockTime(alternate.at)}
+    </button>}
+    <button className="underline" type="button" onClick={()=>{
+      const d=new Date(detected.at);
+      setCustomRemindValue(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16));
+      setRemindPreset("custom");
+    }}>{detected.repeat?"Make one-time":"Edit"}</button>
+    <button type="button" className="ml-auto underline" onClick={() => { setRemindPreset("off"); inputRef.current?.focus(); }}>No reminder</button>
+  </>;
+
+  const bar = (
+    <div className={home ? "capture jot-panel" : "capture"}>
       {isRecording ? (
         <div className="flex items-center justify-between gap-3 py-1.5">
           <div className="flex items-center gap-3">
@@ -373,7 +404,16 @@ export function CaptureBar({
             <button onClick={() => setRetryVoice(null)}>Discard</button>
           </div>}
           {ask && <ReminderQuestion key={ask.note.id} {...ask} onAnswer={payload => { ask.onAnswer(payload); inputRef.current?.focus(); }}/>}
-          <textarea
+          {home ? <JotText
+            ref={inputRef}
+            aria-label="Capture a note"
+            autoFocus={typeof window!=="undefined" && window.matchMedia("(pointer:fine)").matches}
+            maxLength={MAX_CHARS} spellCheck={false}
+            value={text} reference={reference} marked={!!detected}
+            onChange={e=>{setText(e.target.value);setReference(Date.now());setFlip(false);}}
+            onKeyDown={handleTextareaKeyDown}
+            placeholder="Write it down, say when"
+          /> : <textarea
             ref={inputRef}
             aria-label={parentNoteId?"Add comment":"Capture a note"}
             autoFocus={typeof window!=="undefined" && window.matchMedia("(pointer:fine)").matches}
@@ -388,23 +428,15 @@ export function CaptureBar({
                 : `Add a note to ${activeProjectName}…`
             }
             className="w-full resize-none bg-transparent py-1 text-[15px] leading-relaxed text-zinc-900 placeholder:text-zinc-500 focus:outline-none"
-          />
+          />}
 
-          {detected && <div className="mb-1 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+          {!home && detected && <div className="mb-1 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
             <Bell size={13}/>
             {detected.repeat && <strong>↻ {detected.repeat.label}</strong>}
             <span aria-live="polite">{new Date(detected.at).toLocaleString(undefined, {
               weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hourCycle:"h23", timeZoneName: "short",
             })}</span>
-            {alternate && <button className="underline" type="button" onClick={()=>{setFlip(!flip);inputRef.current?.focus();}}>
-              Switch to {new Date(alternate.at).toTimeString().slice(0,5)}
-            </button>}
-            <button className="underline" type="button" onClick={()=>{
-              const d=new Date(detected.at);
-              setCustomRemindValue(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16));
-              setRemindPreset("custom");
-            }}>{detected.repeat?"Make one-time":"Edit"}</button>
-            <button type="button" className="ml-auto underline" onClick={() => { setRemindPreset("off"); inputRef.current?.focus(); }}>No reminder</button>
+            {changeTime}
           </div>}
           <div className="mt-1 flex items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
@@ -436,7 +468,8 @@ export function CaptureBar({
                 </select>
               )}
 
-              <div className="inline-flex items-center gap-1 rounded-full border border-zinc-200/80 bg-white/80 px-2 py-0.5">
+              {/* The line under the box changes a time that was read from the text. */}
+              {!(home && detected) && <div className="inline-flex items-center gap-1 rounded-full border border-zinc-200/80 bg-white/80 px-2 py-0.5">
                 <Bell
                   className={`h-3 w-3 ${
                     remindPreset ? "text-amber-600" : "text-zinc-400"
@@ -445,7 +478,10 @@ export function CaptureBar({
                 <select
                   aria-label="Reminder"
                   value={remindPreset}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const tomorrow = new Date();
+                    tomorrow.setDate(tomorrow.getDate() + 1);
+                    setPresetAt(e.target.value === "tomorrow" ? tomorrow.setHours(9, 0, 0, 0) : Date.now() + Number(e.target.value) * 60000);
                     setRemindPreset(
                       e.target.value as
                         | ""
@@ -455,8 +491,8 @@ export function CaptureBar({
                         | "180"
                         | "tomorrow"
                         | "custom"
-                    )
-                  }
+                    );
+                  }}
                   title="Try every weekday at 9am, in half an hour, or Friday at noon"
                   className={`bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer ${
                     remindPreset ? "text-amber-700" : "text-zinc-500"
@@ -470,7 +506,7 @@ export function CaptureBar({
                   <option value="tomorrow">Tomorrow 09:00</option>
                   <option value="custom">Custom...</option>
                 </select>
-              </div>
+              </div>}
 
               {remindPreset === "custom" && (
                 <input
@@ -505,7 +541,7 @@ export function CaptureBar({
                 {submittingText ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <ArrowUp className="h-4 w-4" />
+                  home ? "Save" + (planned ? " for " + clockTime(planned) : "") : <ArrowUp className="h-4 w-4" />
                 )}
               </button>
             </div>
@@ -514,4 +550,18 @@ export function CaptureBar({
       )}
     </div>
   );
+  if (!home) return bar;
+  return <div className="jot">
+    <Clock now={now} at={planned}/>
+    {bar}
+    <div className="reading">
+      {now > 0 && <strong data-set={planned ? "" : undefined}>{clockTime(planned ?? now)}</strong>}
+      <span aria-live="polite">{planned ? whenLine(planned,now,detected?.repeat?.label)
+        : now > 0 && new Date(now).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"})}</span>
+      {changeTime}
+      {!planned && !text && hint && <button className="underline" type="button" onClick={()=>{
+        setText("Call Mum tomorrow at 8pm");setReference(Date.now());setFlip(false);inputRef.current?.focus();
+      }}>Try “Call Mum tomorrow at 8pm”</button>}
+    </div>
+  </div>;
 }

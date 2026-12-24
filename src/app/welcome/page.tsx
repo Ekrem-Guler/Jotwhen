@@ -1,27 +1,29 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { ReminderDemo } from "./ReminderDemo";
+import type { ReactNode } from "react";
+import { TryIt } from "./TryIt";
 
-export const metadata={title:"Jotwhen — Capture now. Organize later."};
+export const metadata: Metadata = {
+  title: "Jotwhen: jot it, say when",
+  description: "Write a note the way you would say it. If there is a time in the sentence, Jotwhen finds it and reminds you. Free, open source, on your own computer.",
+};
+
+const Fact = ({ title, children }: { title: string; children: ReactNode }) =>
+  <li><i className="unset" aria-hidden/><div><h3>{title}</h3><p>{children}</p></div></li>;
 
 export default function Welcome() {
-  return <main className="min-h-screen bg-white text-blue-900">
-    <div className="mx-auto max-w-5xl px-6 sm:px-12">
-      <header className="flex items-center justify-between border-b border-blue-900/15 py-6">
-        <span className="flex items-center gap-2 font-semibold"><span className="brand-mark"/>Jotwhen</span>
-        <Link className="text-sm underline underline-offset-4" href="/">Open inbox ↗</Link>
-      </header>
-      <section className="py-14 sm:py-20">
-        <h1 className="font-editorial text-[clamp(3.25rem,9vw,7.5rem)] leading-[0.95] tracking-tight">
-          Capture now.<br/><em>Organize later<span className="text-amber-300">.</span></em>
-        </h1>
-        <p className="mt-7 max-w-lg leading-relaxed">A keyboard-first inbox for ideas, tasks and reminders. Check the time before you save. Send the ideas worth keeping to Notion.</p>
-        <ReminderDemo/>
-      </section>
-      <section className="grid gap-7 border-t border-blue-900/15 py-10 text-sm leading-relaxed sm:grid-cols-3">
-        <p><strong className="mb-2 block">One shortcut</strong>Press Alt+N on Linux to capture a thought without switching apps. Use Ctrl or ⌘ + K in the web app.</p>
-        <p><strong className="mb-2 block">Your choice of AI</strong>Time detection works locally. Choose Raw Only to keep a note out of AI summaries and MCP searches.</p>
-        <p><strong className="mb-2 block">A quieter workspace</strong>Review ideas together and send a selection to one Notion page when you’re ready.</p>
-      </section>
-    </div>
+  return <main className="welcome">
+    <header>
+      <span className="font-editorial"><span className="brand-mark"/>Jotwhen</span>
+      <Link href="/">Open your inbox</Link>
+    </header>
+    <TryIt>
+      <Fact title="Your notes stay with you">They go into one file on your own computer. There is no account to make, and Jotwhen does not track you.</Fact>
+      <Fact title="You see the time before you save">If it read you wrong, change it there. If you ask for a reminder and forget to say when, it asks.</Fact>
+      <Fact title="No AI needed">Finding the time is ordinary code. If you want summaries, connect an AI you already use. The text of a note marked Raw Only is never sent.</Fact>
+      <Fact title="It gets out of the way">On Linux, Alt+N opens a small box over whatever you are doing. On Windows and macOS you write in the browser.</Fact>
+      <Fact title="It costs nothing">Free and open source, under the MIT licence. You need Node.js 22 or newer. Then run <code>npm run setup</code> in the project folder.</Fact>
+    </TryIt>
+    <footer><Link href="/">Open your inbox</Link></footer>
   </main>;
 }

@@ -14,7 +14,7 @@ export type ReminderAsk = {
 
 // Shown when a saved note asks for a reminder but names no time.
 export function ReminderQuestion({ note, onAnswer, onLater }: ReminderAsk) {
-  const language = reminderRequest(note.rawText) ?? "en";
+  const language = reminderRequest(note.rawText) ?? (/[çğışöü]/i.test(note.rawText) ? "tr" : "en");
   const [ask, setAsk] = useState(() => askTime(language));
   const [answer, setAnswer] = useState("");
   const [unclear, setUnclear] = useState(false);

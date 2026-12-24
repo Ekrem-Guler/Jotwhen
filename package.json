@@ -4,7 +4,7 @@
   "private": true,
   "description": "Local-first notes with instant capture, plain-language reminders and optional AI.",
   "license": "MIT",
-  "repository": "github:Ekrem-Guler/zero-friction-agent-notes",
+  "repository": "github:Ekrem-Guler/jotwhen",
   "engines": {
     "node": ">=22"
   },
