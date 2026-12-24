@@ -1,7 +1,13 @@
 {
   "name": "zero-friction-agent-notes",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "description": "Local-first notes with instant capture, plain-language reminders and optional AI.",
+  "license": "MIT",
+  "repository": "github:Ekrem-Guler/zero-friction-agent-notes",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "doctor": "node scripts/setup.mjs --check",
