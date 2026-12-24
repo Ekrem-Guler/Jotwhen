@@ -62,13 +62,25 @@ In **Auto**, scheduling a recognized reminder does not require a model or API ke
 
 A named weekday means the upcoming day. **Next Friday** means Friday of the next Monday-based week. Date-only reminders normally use 9am. Prefer named months or YYYY-MM-DD to avoid ambiguous numeric dates. US time abbreviations such as PT and ET use regional daylight-saving rules. Calendar schedules follow the capture zone, while minute and hour intervals measure elapsed time. When a local hour is skipped by daylight saving, the reminder shifts forward through the gap.
 
-The desktop notifier must be running and connected to the same server. It checks every 15 seconds. After downtime it sends one overdue alert and advances to the next future occurrence. **Complete** applies to one occurrence. Use **Stop repeating** in the note menu to clear the schedule. A new manual reminder also replaces the series.
+The desktop notifier or [background start](#background-start) must be running and connected to the same server. It checks every 15 seconds. After downtime it sends one overdue alert and advances to the next future occurrence. **Complete** applies to one occurrence. Use **Stop repeating** in the note menu to clear the schedule. A new manual reminder also replaces the series.
 
 The parser handles common expressions, not every possible sentence. Check the preview, especially for date ranges and multiple time expressions. Turkish examples include **yarım saat sonra**, **on beş dakika sonra**, **akşam saat 8'de**, **25 aralık'ta**, **haftaya cuma**, **her pazartesi saat 9**, and **iki haftada bir pazartesi**. The abbreviations **sat** and **sun** count as weekdays only next to other scheduling words, because they are also Turkish verbs.
 
+## Background start
+
+Run `npm run setup -- --desktop` once. After you download an update and run `npm run build`, restart ZeroNote as shown here.
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Starts through | systemd user services | ~/Library/LaunchAgents/local.zeronote.plist | A ZeroNote entry in Startup apps |
+| Restart | `systemctl --user restart zeronote zeronote-notifier` | `launchctl kickstart -k gui/$(id -u)/local.zeronote` | Sign out and in |
+| Remove | `systemctl --user disable --now zeronote zeronote-notifier` | `launchctl bootout gui/$(id -u)/local.zeronote`, then delete the file | `reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v ZeroNote` |
+
+On Windows and macOS, run `node desktop/background.mjs --test` to see a test notification. macOS lists them under Script Editor in System Settings → Notifications, and Windows shows them as Windows PowerShell. If nothing appears, allow notifications there. Clicking a notification opens ZeroNote on Windows. On macOS, keep the project outside Desktop, Documents and Downloads, because the system can block background access to those folders. Errors are written to ~/Library/Logs/ZeroNote.log.
+
 ## Subscription mode and local MCP
 
-In **Context & AI → AI engine**, select **Claude Code** or **Codex**, then Save. The CLI must be installed for the account running ZeroNote and signed in with Claude or ChatGPT. Install detection checks ~/.local/bin, /usr/local/bin, /usr/bin and /bin. The initial API setting is preserved until you switch. The selected CLI processes summaries, reanalysis and Review using your subscription allowance. Text and context are sent to the provider. No automatic API fallback or voice transcription in subscription mode. Set ZERONOTE_CLI=off on shared deployments. Use a private, trusted local server.
+In **Context & AI → AI engine**, select **Claude Code** or **Codex**, then Save. The CLI must be installed for the account running ZeroNote and signed in with Claude or ChatGPT. Install detection checks ~/.local/bin, /usr/local/bin, /usr/bin and /bin, /opt/homebrew/bin on macOS, and the npm global folder on Windows. The initial API setting is preserved until you switch. The selected CLI processes summaries, reanalysis and Review using your subscription allowance. Text and context are sent to the provider. No automatic API fallback or voice transcription in subscription mode. Set ZERONOTE_CLI=off on shared deployments. Use a private, trusted local server.
 
 Register the stdio server from the repository root with your preferred clients. Restart existing sessions to refresh the tool list.
 

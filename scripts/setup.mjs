@@ -1,8 +1,9 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { label, launchAgent, runKey, startupCommand } from "./autostart.mjs";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 process.chdir(root);
@@ -38,11 +39,28 @@ function mcp() {
     if (!ok) process.exitCode=1;
   }
 }
-function desktop() {
-  if (process.platform!=="linux") {
-    console.log("Desktop services require Linux. Use npm run setup and install the browser app instead.");
-    return;
+const local=()=>fetch("http://127.0.0.1:3000/api/notion",{signal:AbortSignal.timeout(2000),redirect:"error"}).catch(()=>null);
+async function background() {
+  const mac=process.platform==="darwin";
+  if (!mac && !windows) return console.log("Background start is available on Linux, macOS and Windows.");
+  const agents=join(homedir(),"Library/LaunchAgents");
+  const file=join(agents,label+".plist");
+  const installed=mac ? existsSync(file) : run("reg.exe",["query",runKey,"/v","ZeroNote"]).status===0;
+  if (check || installed) return console.log("Background start "+(installed?"ready":"not installed")+(check?"":", unchanged"));
+  if (await local()) throw Error("Stop the running ZeroNote server first, then run this again.");
+  if (mac) {
+    if (/\/(Desktop|Documents|Downloads)\//.test(root)) console.warn("macOS may block background access to this folder. If ZeroNote does not start, move it to your home folder and run setup again.");
+    mkdirSync(agents,{recursive:true});
+    create(file,launchAgent(node,root,homedir()),0o644);
+    required("/bin/launchctl",["bootstrap","gui/"+process.getuid(),file]);
+  } else {
+    required("reg.exe",["add",runKey,"/v","ZeroNote","/t","REG_SZ","/d",startupCommand(node,root),"/f"]);
+    spawn(node,[join(root,"desktop/background.mjs")],{cwd:root,detached:true,stdio:"ignore",windowsHide:true}).unref();
   }
+  console.log("ZeroNote now starts when you sign in. Open http://localhost:3000\nTo see a test notification: node desktop/background.mjs --test");
+}
+async function desktop() {
+  if (process.platform!=="linux") return background();
   const python="/usr/bin/python3";
   const gtk=run(python,["-c","import gi; gi.require_version('Gtk','3.0'); from gi.repository import Gtk, Gio"]).status===0;
   const systemd=run("systemctl",["--user","show-environment"]).status===0;
@@ -82,18 +100,18 @@ async function main() {
   const installed=existsSync(next)&&existsSync("node_modules/@modelcontextprotocol/sdk/package.json");
   if (check) {
     console.log("Node "+process.version+" · dependencies "+(installed?"ready":"missing")+" · build "+(built?"found":"missing"));
-    const response=await fetch("http://127.0.0.1:3000/api/notion",{signal:AbortSignal.timeout(2000),redirect:"error"}).catch(()=>null);
+    const response=await local();
     console.log("Local API "+(response?"HTTP "+response.status:"offline"));
-    desktop();
+    await desktop();
     mcp();
     return;
   }
   if (!installed) required(node,[process.env.npm_execpath || "npm","ci"]);
   if (web && (!built || !installed)) required(node,[next,"build"]);
   if (wants("--mcp")) mcp();
-  if (wants("--desktop") && process.platform==="linux") desktop();
+  if (wants("--desktop")) await desktop();
   else if (web) {
-    const response=await fetch("http://127.0.0.1:3000/api/notion",{signal:AbortSignal.timeout(2000),redirect:"error"}).catch(()=>null);
+    const response=await local();
     if (response) {
       if (![200,401].includes(response.status) || !response.headers.get("content-type")?.includes("application/json")) throw Error("Port 3000 is occupied.");
       console.log("Already running at http://localhost:3000");

@@ -1,0 +1,3 @@
+# Launchers must keep the line endings of their own system.
+*.cmd text eol=crlf
+*.command text eol=lf

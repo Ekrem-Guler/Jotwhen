@@ -27,6 +27,15 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Background start and notification
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          npm run setup -- --desktop
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3000/ && break; sleep 1; done
+          curl -sf -o /dev/null http://127.0.0.1:3000/
+          npm run doctor
+          node desktop/background.mjs --test
       - if: runner.os == 'Linux'
         run: |
           npm run lint

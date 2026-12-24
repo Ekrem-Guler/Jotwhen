@@ -31,14 +31,14 @@ cd zero-friction-agent-notes
 npm run setup
 ```
 
-The first run installs dependencies, builds the app and starts it. Open http://localhost:3000 and keep the terminal open. On macOS you can start it with ZeroNote.command, and on Windows with ZeroNote.cmd. The server listens only on this computer.
+The first run installs dependencies, builds the app and starts it. Open http://localhost:3000 and keep the terminal open. On macOS you can start it with ZeroNote.command, and on Windows with ZeroNote.cmd. If your system blocks these files, use the commands above. The server listens only on this computer.
 
 After downloading an update, run `npm ci` and `npm run build`, then start it again.
 
-- **npm run doctor** checks dependencies, build, local API, installed assistants and Linux desktop support without changing configuration.
+- **npm run doctor** checks dependencies, build, local API, installed assistants and background start without changing configuration.
 - **npm run setup -- --mcp** registers ZeroNote with installed Claude Code, Codex and Antigravity clients. Existing registrations are skipped. Review project access in Settings → Integrations first. Restart clients after setup. See [Subscription mode and local MCP](docs/guide.md#subscription-mode-and-local-mcp) for password-protected servers and read-only access.
-- **npm run setup -- --desktop** on Linux installs user services for web and reminders and a ZeroNote Capture application entry. Requires a systemd desktop session, /usr/bin/python3, PyGObject and GTK 3. Stop any foreground server first. Existing units are left intact. Assign the printed command to Alt+N in Keyboard Settings if desired. Keep the project in place.
-- **npm run setup -- --all** combines desktop and MCP installation. Windows and macOS use the browser app for capture. Native GTK shortcuts and notifications require Linux.
+- **npm run setup -- --desktop** starts ZeroNote when you sign in and shows reminder notifications. Stop any foreground server first and keep the project in place. See [Background start](docs/guide.md#background-start) for how it works on each system and how to remove it. On Linux it installs user services for web and reminders and a ZeroNote Capture application entry. Requires a systemd desktop session, /usr/bin/python3, PyGObject and GTK 3. Existing units are left intact. Assign the printed command to Alt+N in Keyboard Settings if desired.
+- **npm run setup -- --all** combines desktop and MCP installation.
 
 ### Browser extension
 
@@ -53,7 +53,8 @@ It is not in the extension stores yet, so load it from the project folder. The a
 | --- | --- | --- | --- |
 | Web app, offline capture, reminder list | Yes | Yes | With your own online server |
 | Browser extension | Yes | Yes | No |
-| Alt+N window and reminder notifications | Yes, with GTK 3 and systemd | No | No |
+| Reminder notifications | Yes, with Complete and snooze buttons | Yes | No |
+| Alt+N window from any app | Yes, with GTK 3 and systemd | No | No |
 
 ## Your data
 
