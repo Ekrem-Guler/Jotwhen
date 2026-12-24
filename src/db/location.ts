@@ -9,6 +9,6 @@ export function localDataDir(): string | null {
   const url = databaseUrl();
   if (url === DEFAULT_DB_URL) return path.join(process.cwd(), "data");
   if (!url.startsWith("file:")) return null;
-  const file = url.slice(5).split(/[?#]/)[0].replace(/^\/\/(?:localhost)?(?=\/)/, "");
+  const file = url.slice(5).split(/[?#]/)[0].replace(/^\/\/(?:localhost)?(?=\/)/, "").replace(/^\/(?=[A-Za-z]:)/, "");
   return !file || file.startsWith(":memory:") ? null : path.dirname(path.resolve(decodeURIComponent(file)));
 }

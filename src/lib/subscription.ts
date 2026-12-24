@@ -1,22 +1,38 @@
 import { execFile } from "node:child_process";
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, readFileSync } from "node:fs";
 import { mkdtemp, rmdir } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { z } from "zod";
 
 export type Subscription = "claude" | "codex";
-const path = [join(homedir(), ".local/bin"), "/usr/local/bin", "/usr/bin", "/bin"].join(":");
+const windows = process.platform === "win32";
+const npm = join(process.env.APPDATA || join(homedir(), "AppData/Roaming"), "npm");
+const folders = [
+  join(homedir(), ".local/bin"),
+  ...(windows ? [npm, join(process.env.SystemRoot || "C:\\Windows", "System32")]
+    : [...(process.platform === "darwin" ? ["/opt/homebrew/bin"] : []), "/usr/local/bin", "/usr/bin", "/bin"]),
+];
 
-function executable(engine: Subscription) {
+// Returns the program and any arguments that must come first.
+function executable(engine: Subscription): [string, ...string[]] | undefined {
   if (process.env.ZERONOTE_CLI === "off") return;
-  for (const dir of path.split(":")) {
-    const file = join(dir, engine);
+  for (const dir of folders) {
+    const file = join(dir, windows ? engine + ".exe" : engine);
     try {
       accessSync(file, constants.X_OK);
-      return file;
+      return [file];
     } catch { /* Check the next installation directory. */ }
   }
+  if (!windows) return;
+  // npm installs a .cmd file, which cannot be started without a shell. Run its target instead.
+  try {
+    const folder = join(npm, "node_modules", engine === "claude" ? "@anthropic-ai/claude-code" : "@openai/codex");
+    const { bin } = JSON.parse(readFileSync(/*turbopackIgnore: true*/ join(folder, "package.json"), "utf8"));
+    const file = join(folder, typeof bin === "string" ? bin : bin[engine]);
+    accessSync(file);
+    return file.endsWith(".exe") ? [file] : [process.execPath, file];
+  } catch { /* Not installed. */ }
 }
 
 export function installedClients() {
@@ -24,10 +40,13 @@ export function installedClients() {
 }
 
 // Do not inherit provider API keys, server secrets or custom model endpoints.
-function invoke(file:string, args:string[], cwd:string, input="", timeout=65000) {
-  const env: NodeJS.ProcessEnv = { NODE_ENV:process.env.NODE_ENV, HOME:homedir(), PATH:path, LANG:"C.UTF-8", NO_COLOR:"1" };
+function invoke([file,...first]:[string,...string[]], args:string[], cwd:string, input="", timeout=65000) {
+  const env: NodeJS.ProcessEnv = { NODE_ENV:process.env.NODE_ENV, HOME:homedir(), PATH:folders.join(delimiter), LANG:"C.UTF-8", NO_COLOR:"1" };
+  // Windows programs need these to start, and macOS uses the name to find the sign-in.
+  for (const name of windows ? ["SystemRoot","USERPROFILE","APPDATA","LOCALAPPDATA","TEMP","TMP"] : ["USER"])
+    if (process.env[name]) env[name]=process.env[name];
   return new Promise<string>((resolve,reject)=>{
-    const child = execFile(file,args,{cwd,env,timeout,maxBuffer:1024*1024,killSignal:"SIGKILL"},
+    const child = execFile(file,[...first,...args],{cwd,env,timeout,maxBuffer:1024*1024,killSignal:"SIGKILL",windowsHide:true},
       (err,out,stderr)=>err ? reject(new Error("CLI failed or timed out. Check your subscription login and usage limits.")) : resolve((args[0] === "login" ? stderr + out : out).trim()));
     child.stdin?.on("error",()=>{}).end(input);
   });
