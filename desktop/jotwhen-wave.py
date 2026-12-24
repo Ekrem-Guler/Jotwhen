@@ -13,9 +13,9 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gtk, Gdk, GLib  # noqa: E402
 
-INK = (0.09, 0.15, 0.25)
-MINT = (0.43, 0.95, 0.79)
-BLUE = (0.25, 0.38, 0.97)
+INK = (0.10, 0.14, 0.34)
+YELLOW = (1, 0.82, 0.25)
+BLUE = (0.15, 0.26, 0.89)
 WHITE = (1, 1, 1)
 DURATION = 4.6
 
@@ -94,7 +94,7 @@ def render(c, t):
     c.curve_to(-30, 32, -32, 28, -32, 21)
     c.line_to(-32, -25)
     c.curve_to(-32, -33, -29, -36, -22, -36)
-    fill(MINT)
+    fill(YELLOW)
     c.move_to(12, -36)
     c.line_to(12, -17)
     c.line_to(31, -17)

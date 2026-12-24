@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-ZeroNote Global Quick Capture (Ubuntu / GNOME GTK3)
+Jotwhen Global Quick Capture (Ubuntu / GNOME GTK3)
 Single-instance Spotlight-style toggle bound to global Alt+N.
 """
 
 import atexit
 import uuid
 import time
-from zeronote_outbox import enqueue
+from jotwhen_outbox import enqueue
 import json
 import os
 from pathlib import Path
@@ -25,18 +25,19 @@ import gi
 
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
-SERVER_URL = os.environ.get("ZERONOTE_URL", "http://127.0.0.1:3000").rstrip("/")
-APP_PASSWORD = os.environ.get("ZERONOTE_PASSWORD", "").strip()
-STATE_PATH = os.path.expanduser("~/.config/zeronote/desktop.json")
-PID_PATH = os.path.expanduser("~/.cache/zeronote-capture.pid")
+SERVER_URL = os.environ.get("JOTWHEN_URL", "http://127.0.0.1:3000").rstrip("/")
+APP_PASSWORD = os.environ.get("JOTWHEN_PASSWORD", "").strip()
+ICON = str(Path(__file__).resolve().parents[1] / "public" / "icon-192.png")
+STATE_PATH = os.path.expanduser("~/.config/jotwhen/desktop.json")
+PID_PATH = os.path.expanduser("~/.cache/jotwhen-capture.pid")
 
 CSS = b"""
 window {
     background-color: #ffffff;
     background-image: none;
-    border: 1px solid #d4d4d8;
+    border: 1px solid #d5daf0;
     border-radius: 16px;
 }
 .zn-container {
@@ -46,7 +47,7 @@ window {
 .zn-title {
     font-size: 11px;
     font-weight: 700;
-    color: #71717a;
+    color: #5f6787;
 }
 .zn-close {
     min-width: 24px;
@@ -55,66 +56,77 @@ window {
     border-radius: 999px;
     border: none;
     background-image: none;
-    background-color: #f3f2eb;
-    color: #52525b;
+    background-color: #eef1fe;
+    color: #4a5170;
     font-size: 13px;
     font-weight: 700;
 }
 .zn-close:hover {
-    background-color: #dedfd7;
-    color: #173e35;
+    background-color: #dde3fd;
+    color: #1a2456;
 }
 .zn-entry {
     font-size: 15px;
     padding: 10px 12px;
     border-radius: 12px;
-    border: 1px solid #d4d4d8;
+    border: 1px solid #d5daf0;
     background-image: none;
-    background-color: #fdfcf8;
-    color: #173e35;
-    caret-color: #173e35;
+    background-color: #f3f5fe;
+    color: #1a2456;
+    caret-color: #1a2456;
+}
+.zn-entry selection,
+.zn-custom-entry selection {
+    background-color: #2743e3;
+    color: #ffffff;
+}
+.zn-preview {
+    padding: 4px 6px 4px 12px;
+    border-radius: 12px;
+    background-color: #fff1c2;
+    color: #6b4e00;
 }
 .zn-entry:focus {
-    border-color: #225945;
+    border-color: #2743e3;
     background-color: #ffffff;
 }
 .zn-custom-entry {
     font-size: 12px;
     padding: 6px 10px;
     border-radius: 10px;
-    border: 1px solid #fbbf24;
+    border: 1px solid #ffd23f;
     background-image: none;
-    background-color: #fffbeb;
-    color: #173e35;
+    background-color: #fff1c2;
+    color: #1a2456;
 }
 .zn-btn {
     font-size: 12px;
     font-weight: 500;
     padding: 5px 12px;
     border-radius: 999px;
-    border: 1px solid #d4d4d8;
+    border: 1px solid #d5daf0;
     background-image: none;
     background-color: #ffffff;
-    color: #27272a;
+    color: #1a2456;
     text-shadow: none;
     box-shadow: none;
 }
 .zn-btn:hover {
-    background-color: #f3f2eb;
-    border-color: #a1a1aa;
+    background-color: #eef1fe;
+    border-color: #7a82a3;
 }
 .zn-btn:disabled {
-    background-color: #f3f2eb;
-    color: #a1a1aa;
+    background-color: #eef1fe;
+    color: #7a82a3;
 }
 .zn-btn-active {
     background-image: none;
-    background-color: #225945;
-    border-color: #225945;
+    background-color: #2743e3;
+    border-color: #2743e3;
     color: #ffffff;
 }
 .zn-btn-active:hover {
-    background-color: #173e35;
+    background-color: #1f36bd;
 }
 .zn-save {
     font-size: 12px;
@@ -123,19 +135,19 @@ window {
     border-radius: 999px;
     border: none;
     background-image: none;
-    background-color: #173e35;
+    background-color: #2743e3;
     color: #ffffff;
     text-shadow: none;
     box-shadow: none;
 }
 .zn-save:hover {
-    background-color: #225945;
+    background-color: #1f36bd;
 }
 combobox button {
     background-image: none;
     background-color: #ffffff;
-    color: #27272a;
-    border: 1px solid #d4d4d8;
+    color: #1a2456;
+    border: 1px solid #d5daf0;
     border-radius: 999px;
     padding: 4px 10px;
     font-size: 12px;
@@ -143,7 +155,7 @@ combobox button {
     text-shadow: none;
 }
 combobox button:hover {
-    background-color: #f3f2eb;
+    background-color: #eef1fe;
 }
 .zn-error {
     font-size: 11px;
@@ -156,7 +168,7 @@ def is_capture_window(pid):
     """A stale PID file can name an unrelated process that reused the number."""
     try:
         with open(f"/proc/{pid}/cmdline", "rb") as f:
-            return any(os.path.basename(arg) == b"zeronote-capture.py" for arg in f.read().split(b"\0"))
+            return any(os.path.basename(arg) == b"jotwhen-capture.py" for arg in f.read().split(b"\0"))
     except OSError:
         return False
 
@@ -214,14 +226,14 @@ def save_state(data):
 def api_headers():
     headers = {"Content-Type": "application/json"}
     if APP_PASSWORD:
-        headers["x-zeronote-password"] = APP_PASSWORD
+        headers["x-jotwhen-password"] = APP_PASSWORD
     return headers
 
 
 def notify(title, body):
     try:
         subprocess.Popen(
-            ["notify-send", "-a", "ZeroNote", "-i", "accessories-text-editor", title, body],
+            ["notify-send", "-a", "Jotwhen", "-i", ICON, title, body],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -287,9 +299,9 @@ def parse_custom_reminder_input(raw: str):
     return None, None
 
 
-class ZeroNoteCaptureWindow(Gtk.Window):
+class JotwhenCaptureWindow(Gtk.Window):
     def __init__(self):
-        super().__init__(title="ZeroNote Quick Capture")
+        super().__init__(title="Jotwhen Quick Capture")
         self.set_default_size(520, -1)
         self.set_resizable(False)
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -315,8 +327,14 @@ class ZeroNoteCaptureWindow(Gtk.Window):
 
         # Compact header with Close (×) button
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        title_lbl = Gtk.Label(label="ZeroNote  •  F2 Tasks  ·  F3 Edit last")
+        title_lbl = Gtk.Label(label="Jotwhen  •  F2 Tasks  ·  F3 Edit last")
         title_lbl.set_xalign(0)
+        logo = Gtk.Image()
+        try:
+            logo.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(ICON, 18, 18))
+        except GLib.Error:
+            pass
+        header.pack_start(logo, False, False, 0)
         title_lbl.get_style_context().add_class("zn-title")
         header.pack_start(title_lbl, True, True, 0)
 
@@ -329,6 +347,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
         header.pack_start(self.mode, False, False, 0)
         tasks_btn = Gtk.Button(label="✓  F2")
         tasks_btn.set_tooltip_text("Complete a task")
+        tasks_btn.get_style_context().add_class("zn-btn")
         tasks_btn.connect("clicked", self.open_tasks)
         header.pack_start(tasks_btn, False, False, 0)
 
@@ -351,10 +370,12 @@ class ZeroNoteCaptureWindow(Gtk.Window):
         self.preview_serial = 0
         self.preview_bar = Gtk.Box(spacing=8)
         self.preview_bar.set_no_show_all(True)
+        self.preview_bar.get_style_context().add_class("zn-preview")
         self.preview_label = Gtk.Label()
         self.flip_button = Gtk.Button()
         self.flip_button.connect("clicked", self.flip_preview)
         self.preview_bar.pack_start(self.preview_label, False, False, 0)
+        self.flip_button.get_style_context().add_class("zn-btn")
         self.preview_bar.pack_start(self.flip_button, False, False, 0)
         root.pack_start(self.preview_bar, False, False, 0)
         self.entry.connect("changed", self.queue_preview)
@@ -592,7 +613,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
             if result is None:
                 selected.set_text("Request failed. Please retry.")
             elif item:
-                notify("ZeroNote · Completed", item["title"][:100])
+                notify("Jotwhen · Completed", item["title"][:100])
                 dialog.response(Gtk.ResponseType.OK)
             else:
                 tasks.extend(result["tasks"])
@@ -863,7 +884,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
                 GLib.idle_add(self.ask_time, saved_note, data["ask"])
                 return
             kind_msg = "Comment saved" if payload.get("parentId") else "Note saved"
-            notify(f"ZeroNote — {kind_msg}{remind_label}", text[:120])
+            notify(f"Jotwhen — {kind_msg}{remind_label}", text[:120])
             GLib.idle_add(Gtk.main_quit)
         except Exception as exc:
             if isinstance(exc, OSError) and getattr(exc, "code", None) in (None, 502, 503, 504):
@@ -872,7 +893,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
                 except OSError as error:
                     GLib.idle_add(self.show_error, f"Could not queue: {error}")
                     return
-                notify("ZeroNote — Saved offline", "Will sync when connected. Reminders start after sync.")
+                notify("Jotwhen — Saved offline", "Will sync when connected. Reminders start after sync.")
                 GLib.idle_add(Gtk.main_quit)
                 return
             GLib.idle_add(self.show_error, f"Could not save: {exc}")
@@ -914,7 +935,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
             if saved.get("remindAt"):
                 when = datetime.fromtimestamp(saved["remindAt"] / 1000).strftime("%d %b %H:%M")
                 repeat = saved["metadata"].get("repeat")
-                notify(f"ZeroNote · {when}" + (" · " + repeat["label"] if repeat else ""), saved["rawText"][:120])
+                notify(f"Jotwhen · {when}" + (" · " + repeat["label"] if repeat else ""), saved["rawText"][:120])
             GLib.idle_add(finish, "")
 
         def choose(payload):
@@ -948,7 +969,7 @@ class ZeroNoteCaptureWindow(Gtk.Window):
 
 def main():
     toggle_single_instance()
-    win = ZeroNoteCaptureWindow()
+    win = JotwhenCaptureWindow()
     win.show_all()
     win.entry.grab_focus()
     Gtk.main()

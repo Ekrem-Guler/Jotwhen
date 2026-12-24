@@ -452,7 +452,7 @@ export async function processAndEnrichNote(
           ? "ALWAYS write title, summary, subtasks, categoryTag, projectUseCase, and nextStep in crisp, concise English."
           : "AUTO-DETECT LANGUAGE: Detect the language of <RAW_NOTE>. If the user wrote in Turkish (e.g. 'yarın bütçe sunumu', 'malzeme mühendisliği araştır'), write ALL fields (title, summary, subtasks, categoryTag, projectUseCase, nextStep) in natural Turkish. If the user wrote in English, write ALL fields in English. If the input is a single language-neutral product/tool name (e.g. 'Obsidian', 'Semrush'), match the language of the user's personal/project context (defaulting to English if context is empty or English, Turkish if context is Turkish).";
 
-    const systemPrompt = `You are a minimalist "Zero-Friction Note & Research Agent".
+    const systemPrompt = `You are the minimalist note and research agent of Jotwhen.
 Your job is to classify, research, and structure short hasty notes.
 
 STRICT SECURITY RULE:

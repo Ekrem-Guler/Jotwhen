@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ZeroNote — Catch every thought",
-    short_name: "ZeroNote",
+    name: "Jotwhen — Catch every thought",
+    short_name: "Jotwhen",
     description:
       "Capture ideas, review your notes and keep track of what matters.",
     start_url: "/",

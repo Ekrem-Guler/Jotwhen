@@ -1,6 +1,6 @@
 <img src="public/icon-192.png" width="72" alt="">
 
-# ZeroNote
+# Jotwhen
 
 **Catch every thought.** Type a few words, press Enter, and get back to what you were doing. Your notes stay in a database on your own computer, and reminders in plain English or Turkish work without AI.
 
@@ -8,7 +8,7 @@
 
 The demo is a simplified version with sample data. Notes stay in your browser tab unless you run the agent, which sends them to Groq.
 
-![The ZeroNote inbox, with a recurring reminder recognized while typing](docs/images/capture.png)
+![The Jotwhen inbox, with a recurring reminder recognized while typing](docs/images/capture.png)
 
 ## What it does
 
@@ -31,13 +31,13 @@ cd zero-friction-agent-notes
 npm run setup
 ```
 
-The first run installs dependencies, builds the app and starts it. Open http://localhost:3000 and keep the terminal open. On macOS you can start it with ZeroNote.command, and on Windows with ZeroNote.cmd. If your system blocks these files, use the commands above. The server listens only on this computer.
+The first run installs dependencies, builds the app and starts it. Open http://localhost:3000 and keep the terminal open. On macOS you can start it with Jotwhen.command, and on Windows with Jotwhen.cmd. If your system blocks these files, use the commands above. The server listens only on this computer.
 
 After downloading an update, run `npm ci` and `npm run build`, then start it again.
 
 - **npm run doctor** checks dependencies, build, local API, installed assistants and background start without changing configuration.
-- **npm run setup -- --mcp** registers ZeroNote with installed Claude Code, Codex and Antigravity clients. Existing registrations are skipped. Review project access in Settings → Integrations first. Restart clients after setup. See [Subscription mode and local MCP](docs/guide.md#subscription-mode-and-local-mcp) for password-protected servers and read-only access.
-- **npm run setup -- --desktop** starts ZeroNote when you sign in and shows reminder notifications. Stop any foreground server first and keep the project in place. See [Background start](docs/guide.md#background-start) for how it works on each system and how to remove it. On Linux it installs user services for web and reminders and a ZeroNote Capture application entry. Requires a systemd desktop session, /usr/bin/python3, PyGObject and GTK 3. Existing units are left intact. Assign the printed command to Alt+N in Keyboard Settings if desired.
+- **npm run setup -- --mcp** registers Jotwhen with installed Claude Code, Codex and Antigravity clients. Existing registrations are skipped. Review project access in Settings → Integrations first. Restart clients after setup. See [Subscription mode and local MCP](docs/guide.md#subscription-mode-and-local-mcp) for password-protected servers and read-only access.
+- **npm run setup -- --desktop** starts Jotwhen when you sign in and shows reminder notifications. Stop any foreground server first and keep the project in place. See [Background start](docs/guide.md#background-start) for how it works on each system and how to remove it. On Linux it installs user services for web and reminders and a Jotwhen Capture application entry. Requires a systemd desktop session, /usr/bin/python3, PyGObject and GTK 3. Existing units are left intact. Assign the printed command to Alt+N in Keyboard Settings if desired.
 - **npm run setup -- --all** combines desktop and MCP installation.
 
 ### Browser extension
@@ -60,7 +60,7 @@ It is not in the extension stores yet, so load it from the project folder. The a
 
 The local database (data/local.db) and default project initialize automatically. AI is optional. Saved API keys are encrypted with ENCRYPTION_SECRET or, when it is empty, a random private data/encryption.key file. Keep a copy of that file separate from database copies. Without it the notes stay readable, but saved API keys must be entered again. Remote databases require ENCRYPTION_SECRET.
 
-ZeroNote is made for one person. It has no user accounts and no telemetry of its own.
+Jotwhen is made for one person. It has no user accounts and no telemetry of its own.
 
 Until you set up an AI provider, no note text is sent to one. After that, the mode next to the capture box decides:
 
@@ -68,7 +68,7 @@ Until you set up an AI provider, no note text is sent to one. After that, the mo
 - **Always AI** sends every note.
 - **Raw Only** sends no note text. Voice recordings still go to the provider for transcription.
 
-When a note is analyzed and contains a link, ZeroNote also opens that link to read the page's title and description.
+When a note is analyzed and contains a link, Jotwhen also opens that link to read the page's title and description.
 
 ## Use it on your phone
 

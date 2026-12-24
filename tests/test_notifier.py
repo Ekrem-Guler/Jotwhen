@@ -4,12 +4,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-MODULE = Path(__file__).resolve().parents[1] / "desktop" / "zeronote-notifier.py"
+MODULE = Path(__file__).resolve().parents[1] / "desktop" / "jotwhen-notifier.py"
 DUE = b'{"reminders":[{"id":"a","remindAt":7,"title":"Test"}]}'
 
 
 class DeliveryTest(unittest.TestCase):
-    @patch.dict("os.environ", {"ZERONOTE_WAVE": "1"})
+    @patch.dict("os.environ", {"JOTWHEN_WAVE": "1"})
     @patch("subprocess.Popen")
     @patch("subprocess.run")
     @patch("urllib.request.urlopen")

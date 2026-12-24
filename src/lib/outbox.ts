@@ -1,4 +1,5 @@
-// The public offline capture page writes the same record format.
+// The public offline capture page writes the same record format. The store
+// keeps the app's first name so that waiting captures are not left behind.
 type Pending = {id:string; blocked?:string; capturedAt:number; json?:string; form?:[string,FormDataEntryValue][]};
 
 function transaction<T>(mode:IDBTransactionMode, action:(store:IDBObjectStore)=>IDBRequest<T>) {
@@ -41,6 +42,6 @@ export async function captureOrQueue(payload:FormData | Record<string,unknown>) 
     if (![502,503,504].includes(response.status)) return response;
   } catch { /* Persist before clearing the draft. */ }
   await transaction("readwrite",s=>s.put(item));
-  window.dispatchEvent(new Event("zeronote-queued"));
+  window.dispatchEvent(new Event("jotwhen-queued"));
   return null;
 }

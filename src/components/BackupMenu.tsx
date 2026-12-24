@@ -16,7 +16,7 @@ export function BackupMenu({refresh}:{refresh:()=>Promise<void>}) {
         throw new Error();
       setMessage(`${data.notes.length} notes · ${data.projects.length} projects · ${data.savedReviews?.length ?? 0} reviews · ${new Date(data.exportedAt).toLocaleDateString()}`);
       setFile(input);
-    } catch { setMessage("Choose a valid ZeroNote JSON backup."); }
+    } catch { setMessage("Choose a valid Jotwhen JSON backup."); }
     finally { setBusy(false); }
   }
 

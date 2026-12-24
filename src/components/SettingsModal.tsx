@@ -113,7 +113,7 @@ export function SettingsModal({
               Settings
             </h2>
             <p className="text-xs text-zinc-500">
-              Choose how ZeroNote uses your notes
+              Choose how Jotwhen uses your notes
             </p>
           </div>
           <button
@@ -160,7 +160,7 @@ export function SettingsModal({
               value={userContext}
               onChange={(e) => setUserContext(e.target.value)}
               placeholder='e.g. "Solo Micro-SaaS founder building with Next.js and TypeScript. Focused on lean growth and developer tools."'
-              className="w-full rounded-2xl border border-zinc-200 bg-[#f8f9fa] p-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+              className="w-full rounded-2xl border border-zinc-200 bg-blue-50 p-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:bg-white focus:outline-none"
             />
           </section>
 
@@ -224,7 +224,7 @@ export function SettingsModal({
             </>}
           </section>
           {engine==="api" && <>
-          <section className="space-y-3 rounded-2xl border border-zinc-200/80 bg-[#f8f9fa] p-4">
+          <section className="space-y-3 rounded-2xl border border-zinc-200/80 bg-blue-50 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-700">
               <KeyRound className="h-3.5 w-3.5 text-blue-600" />
               <span>AI Mode & Free Credits</span>
@@ -333,7 +333,7 @@ export function SettingsModal({
                   Groq API Key (Free Tier + Whisper Voice)
                 </span>
                 {settings.hasGroqByok && (
-                  <span className="flex items-center gap-2 font-mono text-[11px] text-emerald-700">
+                  <span className="flex items-center gap-2 font-mono text-[11px] text-blue-700">
                     {settings.maskedGroqKey}
                     <button
                       type="button"
@@ -373,7 +373,7 @@ export function SettingsModal({
                   Hugging Face Token (HF_TOKEN)
                 </span>
                 {settings.hasHfByok && (
-                  <span className="flex items-center gap-2 font-mono text-[11px] text-emerald-700">
+                  <span className="flex items-center gap-2 font-mono text-[11px] text-blue-700">
                     {settings.maskedHfKey}
                     <button
                       type="button"
@@ -413,7 +413,7 @@ export function SettingsModal({
                   Gemini API Key
                 </span>
                 {settings.hasGeminiByok && (
-                  <span className="flex items-center gap-2 font-mono text-[11px] text-emerald-700">
+                  <span className="flex items-center gap-2 font-mono text-[11px] text-blue-700">
                     {settings.maskedGeminiKey}
                     <button
                       type="button"
@@ -446,7 +446,7 @@ export function SettingsModal({
                   OpenAI API Key
                 </span>
                 {settings.hasOpenaiByok && (
-                  <span className="flex items-center gap-2 font-mono text-[11px] text-emerald-700">
+                  <span className="flex items-center gap-2 font-mono text-[11px] text-blue-700">
                     {settings.maskedOpenaiKey}
                     <button
                       type="button"
@@ -474,9 +474,9 @@ export function SettingsModal({
           </section>
 
           {/* 3. Cost Guardrail / Circuit Breaker */}
-          <section className="space-y-2.5 rounded-2xl border border-zinc-200/80 bg-[#f8f9fa] p-4">
+          <section className="space-y-2.5 rounded-2xl border border-zinc-200/80 bg-blue-50 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-700">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+              <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
               <span>Cost Guardrail & Usage</span>
             </div>
 
@@ -528,7 +528,7 @@ export function SettingsModal({
           </>}
           </>}
           {statusMsg && (
-            <p className="text-xs text-emerald-700 font-medium">{statusMsg}</p>
+            <p className="text-xs text-blue-700 font-medium">{statusMsg}</p>
           )}
 
           <div className="sticky -bottom-4 sm:-bottom-6 flex justify-end gap-2 border-t border-zinc-100 bg-white py-3">
@@ -543,7 +543,7 @@ export function SettingsModal({
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="flex items-center gap-1.5 rounded-full bg-zinc-900 px-5 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-full bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {saving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -7,7 +7,7 @@
 body {
   width: 356px;
   background: #ffffff;
-  color: #18181b;
+  color: #1a2456;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -25,7 +25,7 @@ textarea {
   outline: none;
   resize: none;
   background: transparent;
-  color: #18181b;
+  color: #1a2456;
   font-family: inherit;
   font-size: 14px;
   line-height: 1.5;
@@ -45,14 +45,14 @@ textarea::placeholder {
 .reply-row select {
   flex: 1;
   max-width: none;
-  background: #f8fafc;
+  background: #f3f5fe;
   color: #3f3f46;
 }
 
 .reply-row select.replying {
-  border-color: #93c5fd;
-  background: #eff6ff;
-  color: #1d4ed8;
+  border-color: #a5b2f7;
+  background: #f3f5fe;
+  color: #1f36bd;
 }
 
 .reply-last-btn {
@@ -69,14 +69,14 @@ textarea::placeholder {
 }
 
 .reply-last-btn:hover {
-  border-color: #93c5fd;
-  background: #eff6ff;
-  color: #1d4ed8;
+  border-color: #a5b2f7;
+  background: #f3f5fe;
+  color: #1f36bd;
 }
 
 .reply-last-btn.active {
-  border-color: #2563eb;
-  background: #2563eb;
+  border-color: #2743e3;
+  background: #2743e3;
   color: #ffffff;
 }
 
@@ -88,8 +88,8 @@ textarea::placeholder {
 }
 
 .status.ok {
-  background: #ecfdf5;
-  color: #047857;
+  background: #e3e8fd;
+  color: #1f36bd;
 }
 
 .status.err {
@@ -126,7 +126,7 @@ select {
 }
 
 select:focus {
-  border-color: #2563eb;
+  border-color: #2743e3;
 }
 
 .count {
@@ -151,7 +151,7 @@ select:focus {
 
 .icon-btn:hover {
   background: #f4f4f5;
-  color: #18181b;
+  color: #1a2456;
 }
 
 .send-btn {
@@ -159,7 +159,7 @@ select:focus {
   height: 28px;
   border: none;
   border-radius: 999px;
-  background: #18181b;
+  background: #1a2456;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -169,7 +169,7 @@ select:focus {
 }
 
 .send-btn:hover:not(:disabled) {
-  background: #2563eb;
+  background: #2743e3;
 }
 
 .send-btn:disabled {
@@ -195,12 +195,12 @@ select:focus {
   border-radius: 10px;
   padding: 6px 9px;
   font-size: 12px;
-  color: #18181b;
+  color: #1a2456;
   outline: none;
 }
 
 .inline-row input:focus {
-  border-color: #2563eb;
+  border-color: #2743e3;
 }
 
 .settings {
@@ -225,12 +225,12 @@ select:focus {
   border-radius: 10px;
   padding: 6px 9px;
   font-size: 12px;
-  color: #18181b;
+  color: #1a2456;
   outline: none;
 }
 
 .field input:focus {
-  border-color: #2563eb;
+  border-color: #2743e3;
 }
 
 .settings-actions {
@@ -241,7 +241,7 @@ select:focus {
 .save-settings-btn {
   border: none;
   border-radius: 999px;
-  background: #18181b;
+  background: #1a2456;
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
@@ -250,18 +250,18 @@ select:focus {
 }
 
 .save-settings-btn:hover {
-  background: #27272a;
+  background: #1f36bd;
 }
 
 .hidden {
   display: none !important;
 }
 .quick-actions { display:flex; justify-content:space-between; margin:6px 0; }
-#tasksBtn, #taskResults button { background:white; border:0; border-radius:8px; padding:6px; color:#116849; cursor:pointer; }
+#tasksBtn, #taskResults button { background:white; border:0; border-radius:8px; padding:6px; color:#1f36bd; cursor:pointer; }
 #taskPicker { width:300px; padding:12px; border:1px solid #ddd; border-radius:14px; }
 #taskQuery { padding:6px; width:100%; }
 #taskResults { margin:6px 0; max-height:90px; overflow:auto; }
 #taskResults button { display:block; width:100%; text-align:left; }
-#taskResults button.chosen, #taskResults button:hover, #tasksBtn { background:#ecfdf5; }
-#previewRow { font-size:12px; padding:7px; color:#845300; background:#fff8e6; }
+#taskResults button.chosen, #taskResults button:hover, #tasksBtn { background:#e3e8fd; }
+#previewRow { font-size:12px; padding:7px; color:#6b4e00; background:#fff1c2; }
 #flipTime { border:none; background:transparent; color:inherit; text-decoration:underline; cursor:pointer; }

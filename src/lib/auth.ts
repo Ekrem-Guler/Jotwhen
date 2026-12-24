@@ -33,7 +33,7 @@ export async function isAuthenticated(request?: Request): Promise<boolean> {
   if (!isPasswordProtectionEnabled()) {
     return true;
   }
-  const headerPassword = request?.headers.get("x-zeronote-password");
+  const headerPassword = request?.headers.get("x-jotwhen-password");
   if (headerPassword && verifyPassword(headerPassword)) {
     return true;
   }

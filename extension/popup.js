@@ -78,7 +78,7 @@ function normalizeUrl(raw) {
 function buildHeaders() {
   const headers = { "Content-Type": "application/json" };
   if (appPassword) {
-    headers["x-zeronote-password"] = appPassword;
+    headers["x-jotwhen-password"] = appPassword;
   }
   return headers;
 }

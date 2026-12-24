@@ -78,7 +78,7 @@ export function TaskPicker({ refresh }: { refresh: () => Promise<void> }) {
         }}/>
       <div className="max-h-[45vh] overflow-y-auto">
         {matches.map((task,i) => <button key={task.id} data-task disabled={busy} onClick={() => complete(task)}
-          className={`block w-full rounded-xl px-3 py-2 text-left text-sm ${i === index ? "bg-emerald-50 text-emerald-900" : "hover:bg-zinc-100"}`}>
+          className={`block w-full rounded-xl px-3 py-2 text-left text-sm ${i === index ? "bg-blue-50 text-blue-900" : "hover:bg-zinc-100"}`}>
           <span className="block truncate">{task.occurrence ? "↻ " : ""}{task.title}</span>
           <span className="block truncate text-xs text-zinc-500">{task.project}{task.raw !== task.title && " · " + task.raw}</span>
         </button>)}

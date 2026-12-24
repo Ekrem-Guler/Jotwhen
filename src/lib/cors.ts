@@ -15,7 +15,7 @@ export function getExtensionCorsHeaders(
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, x-zeronote-password",
+    "Access-Control-Allow-Headers": "Content-Type, x-jotwhen-password",
     Vary: "Origin",
   };
 }

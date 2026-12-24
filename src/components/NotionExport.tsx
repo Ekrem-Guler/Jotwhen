@@ -39,7 +39,7 @@ export function NotionExport({notes,refresh}:{notes:ClientNote[];refresh:()=>Pro
       const next=await notionStatus(notes.map(n=>n.id));
       const remaining=notes.filter(n=>!next.receipts.some(r=>r.noteId===n.id));
       setStatus(next);
-      setTitle(remaining.length===1 ? (remaining[0].title || remaining[0].rawText).split("\n")[0].slice(0,120) : "ZeroNote · "+remaining.length+" notes");
+      setTitle(remaining.length===1 ? (remaining[0].title || remaining[0].rawText).split("\n")[0].slice(0,120) : "Jotwhen · "+remaining.length+" notes");
     } catch { setMessage("Cannot verify delivery. Check Notion and reopen."); setStatus(undefined); }
     finally { setBusy(false); }
   }
@@ -51,7 +51,7 @@ export function NotionExport({notes,refresh}:{notes:ClientNote[];refresh:()=>Pro
   function download() {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([notionMarkdown(notes)],{type:"text/markdown;charset=utf-8"}));
-    link.download = "zeronote-"+new Date().toISOString().slice(0,10)+".md";
+    link.download = "jotwhen-"+new Date().toISOString().slice(0,10)+".md";
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }

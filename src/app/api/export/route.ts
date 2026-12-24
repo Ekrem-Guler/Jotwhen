@@ -15,6 +15,6 @@ export async function GET(request: Request) {
     spaces: spaceRows, notes: noteRows, legacySprints, savedReviews, usageHistory,
   }, { headers: {
     "Cache-Control": "no-store",
-    "Content-Disposition": `attachment; filename="zeronote-${date.slice(0,10)}.json"`,
+    "Content-Disposition": `attachment; filename="jotwhen-${date.slice(0,10)}.json"`,
   } });
 }

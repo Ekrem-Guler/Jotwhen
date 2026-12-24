@@ -1,4 +1,4 @@
-# ZeroNote guide
+# Jotwhen guide
 
 Everything beyond the [quick start](../README.md): reviewing, reminders, offline capture, assistants and Notion.
 
@@ -6,7 +6,7 @@ Everything beyond the [quick start](../README.md): reviewing, reminders, offline
 
 **Inbox** shows your latest notes first. **Complete** (F2) searches open tasks across projects. Use **Reminders** to see upcoming reminders, including those on archived notes. On mobile, the center + button opens capture. Search is scoped to the current view.
 
-**Settings → Integrations** controls which projects are visible through the ZeroNote MCP adapter. New projects start enabled. Individual notes can be excluded in the detail view. Auto notes that skip enrichment are still available to MCP by default. **Raw Only** always excludes the note from MCP and requires explicit approval for one-off AI analysis. These settings apply to future requests. Previously shared content cannot be recalled.
+**Settings → Integrations** controls which projects are visible through the Jotwhen MCP adapter. New projects start enabled. Individual notes can be excluded in the detail view. Auto notes that skip enrichment are still available to MCP by default. **Raw Only** always excludes the note from MCP and requires explicit approval for one-off AI analysis. These settings apply to future requests. Previously shared content cannot be recalled.
 
 ## Reviewing a backlog
 
@@ -24,7 +24,7 @@ For questions and digests, select a subscription or use your own provider key in
 
 Open **Backup & restore** in the sidebar. Download a private JSON copy of projects, spaces, notes, comments, reviews, legacy sprints and AI usage. Settings, keys, Trash and unsynced captures are excluded. Choose a version 1 or 2 file and confirm **Restore missing records**. Existing IDs are skipped. Imported reminders can fire immediately. Interrupted analyses require manual retry.
 
-While the server is unreachable, the web composer stores text and voice locally in IndexedDB. After one connected visit on localhost or HTTPS with service workers enabled, reopening the app offline offers text capture to General in Raw Only mode. Reopen the same browser and origin while connected and signed in to sync. Avoid clearing site data before sync. Alt+N queues text in ~/.local/share/zeronote/outbox for the desktop notifier. If the server refuses a queued note, the notifier shows a warning, keeps the text there as a .rejected file and continues with the next one. These queues are local and unencrypted. The extension needs a connection. Reminders are relative to capture time and can only fire after sync. Missing projects fall back to General.
+While the server is unreachable, the web composer stores text and voice locally in IndexedDB. After one connected visit on localhost or HTTPS with service workers enabled, reopening the app offline offers text capture to General in Raw Only mode. Reopen the same browser and origin while connected and signed in to sync. Avoid clearing site data before sync. Alt+N queues text in ~/.local/share/jotwhen/outbox for the desktop notifier. If the server refuses a queued note, the notifier shows a warning, keeps the text there as a .rejected file and continues with the next one. These queues are local and unencrypted. The extension needs a connection. Reminders are relative to capture time and can only fire after sync. Missing projects fall back to General.
 
 **Context & AI → AI usage history** lists successful analyses, transcriptions and reviews with estimated costs. Cached answers and local capture do not add events. Legacy records reflect surviving note totals. These estimates can differ from invoices, especially for retries or incomplete responses. Deleting a note keeps the usage ledger.
 
@@ -34,7 +34,7 @@ While the server is unreachable, the web composer stores text and voice locally 
 - Moving a note also moves its descendants. Moving a comment to another project detaches it from its previous parent.
 - The web workspace checks for changes on focus, reconnect and every 30 seconds while visible. Clients must share the same server or database.
 - **Raw Only** for voice requires provider transcription. It skips classification. Failed uploads can be retried while the capture view stays open.
-- Restart both ZeroNote and its desktop notifier after upgrading. The notifier acknowledges a reminder after notify-send succeeds. An optional XWayland/GTK 3 animation runs once per batch. Set ZERONOTE_WAVE=0 in the notifier environment to disable it. Run python3 tests/test_notifier.py to check retry behavior.
+- Restart both Jotwhen and its desktop notifier after upgrading. The notifier acknowledges a reminder after notify-send succeeds. An optional XWayland/GTK 3 animation runs once per batch. Set JOTWHEN_WAVE=0 in the notifier environment to disable it. Run python3 tests/test_notifier.py to check retry behavior.
 
 ## Quick completion and capture
 
@@ -62,7 +62,7 @@ In **Auto**, scheduling a recognized reminder does not require a model or API ke
 | Exam on Feb 24 and Feb 25 at 8am | One note, one reminder on each day |
 | Take pills tomorrow at 9am and 5pm | Two reminders on the same day |
 
-A note that asks for a reminder without a clear time, such as **remind me about the exam**, is saved first. ZeroNote then asks **When should I remind you?** in the language of the note. Pick a suggestion or type a time such as **tomorrow at 9** or **20 min**. If you close the question, the note keeps a button that asks it again.
+A note that asks for a reminder without a clear time, such as **remind me about the exam**, is saved first. Jotwhen then asks **When should I remind you?** in the language of the note. Pick a suggestion or type a time such as **tomorrow at 9** or **20 min**. If you close the question, the note keeps a button that asks it again.
 
 A named weekday means the upcoming day. **Next Friday** means Friday of the next Monday-based week. Date-only reminders normally use 9am. Hours from 1 to 5 mean the afternoon unless the note mentions the morning, the night or waking up. Write 03:00 or 3am for the early hours. Prefer named months or YYYY-MM-DD to avoid ambiguous numeric dates. US time abbreviations such as PT and ET use regional daylight-saving rules. Calendar schedules follow the capture zone, while minute and hour intervals measure elapsed time. When a local hour is skipped by daylight saving, the reminder shifts forward through the gap.
 
@@ -72,34 +72,34 @@ The parser handles common expressions, not every possible sentence. Check the pr
 
 ## Background start
 
-Run `npm run setup -- --desktop` once. After you download an update and run `npm run build`, restart ZeroNote as shown here.
+Run `npm run setup -- --desktop` once. After you download an update and run `npm run build`, restart Jotwhen as shown here.
 
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| Starts through | systemd user services | ~/Library/LaunchAgents/local.zeronote.plist | A ZeroNote entry in Startup apps |
-| Restart | `systemctl --user restart zeronote zeronote-notifier` | `launchctl kickstart -k gui/$(id -u)/local.zeronote` | Sign out and in |
-| Remove | `systemctl --user disable --now zeronote zeronote-notifier` | `launchctl bootout gui/$(id -u)/local.zeronote`, then delete the file | `reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v ZeroNote` |
+| Starts through | systemd user services | ~/Library/LaunchAgents/local.jotwhen.plist | A Jotwhen entry in Startup apps |
+| Restart | `systemctl --user restart jotwhen jotwhen-notifier` | `launchctl kickstart -k gui/$(id -u)/local.jotwhen` | Sign out and in |
+| Remove | `systemctl --user disable --now jotwhen jotwhen-notifier` | `launchctl bootout gui/$(id -u)/local.jotwhen`, then delete the file | `reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Jotwhen` |
 
-On Windows and macOS, run `node desktop/background.mjs --test` to see a test notification. macOS lists them under Script Editor in System Settings → Notifications, and Windows shows them as Windows PowerShell. If nothing appears, allow notifications there. Clicking a notification opens ZeroNote on Windows. On macOS, keep the project outside Desktop, Documents and Downloads, because the system can block background access to those folders. Errors are written to ~/Library/Logs/ZeroNote.log.
+On Windows and macOS, run `node desktop/background.mjs --test` to see a test notification. macOS lists them under Script Editor in System Settings → Notifications, and Windows shows them as Windows PowerShell. If nothing appears, allow notifications there. Clicking a notification opens Jotwhen on Windows. On macOS, keep the project outside Desktop, Documents and Downloads, because the system can block background access to those folders. Errors are written to ~/Library/Logs/Jotwhen.log.
 
 ## Subscription mode and local MCP
 
-In **Context & AI → AI engine**, select **Claude Code** or **Codex**, then Save. The CLI must be installed for the account running ZeroNote and signed in with Claude or ChatGPT. Install detection checks ~/.local/bin, /usr/local/bin, /usr/bin and /bin, /opt/homebrew/bin on macOS, and the npm global folder on Windows. The initial API setting is preserved until you switch. The selected CLI processes summaries, reanalysis and Review using your subscription allowance. Text and context are sent to the provider. No automatic API fallback or voice transcription in subscription mode. Set ZERONOTE_CLI=off on shared deployments. Use a private, trusted local server.
+In **Context & AI → AI engine**, select **Claude Code** or **Codex**, then Save. The CLI must be installed for the account running Jotwhen and signed in with Claude or ChatGPT. Install detection checks ~/.local/bin, /usr/local/bin, /usr/bin and /bin, /opt/homebrew/bin on macOS, and the npm global folder on Windows. The initial API setting is preserved until you switch. The selected CLI processes summaries, reanalysis and Review using your subscription allowance. Text and context are sent to the provider. No automatic API fallback or voice transcription in subscription mode. Set JOTWHEN_CLI=off on shared deployments. Use a private, trusted local server.
 
 Register the stdio server from the repository root with your preferred clients. Restart existing sessions to refresh the tool list.
 
 ```sh
-codex mcp add zeronote -- "$(command -v node)" "$PWD/mcp/server.mjs"
-claude mcp add --scope user zeronote -- "$(command -v node)" "$PWD/mcp/server.mjs"
-agy mcp add zeronote "$(command -v node)" "$PWD/mcp/server.mjs"
+codex mcp add jotwhen -- "$(command -v node)" "$PWD/mcp/server.mjs"
+claude mcp add --scope user jotwhen -- "$(command -v node)" "$PWD/mcp/server.mjs"
+agy mcp add jotwhen "$(command -v node)" "$PWD/mcp/server.mjs"
 ```
 
-The adapter connects to loopback port 3000. Optional process environment variables are ZERONOTE_PORT, ZERONOTE_PASSWORD (when the app requires a password), ZERONOTE_PROJECTS (comma-separated project IDs) and ZERONOTE_READ_ONLY=1. The latter two restrict the adapter's tools, not access to the web app. By default clients can read all projects and write notes, reminders, task completions and saved reviews. Raw Only notes are excluded from the MCP view. No deletion tool is exposed. MCP capture uses local reminder parsing without another model request.
+The adapter connects to loopback port 3000. Optional process environment variables are JOTWHEN_PORT, JOTWHEN_PASSWORD (when the app requires a password), JOTWHEN_PROJECTS (comma-separated project IDs) and JOTWHEN_READ_ONLY=1. The latter two restrict the adapter's tools, not access to the web app. By default clients can read all projects and write notes, reminders, task completions and saved reviews. Raw Only notes are excluded from the MCP view. No deletion tool is exposed. MCP capture uses local reminder parsing without another model request.
 
 ## Send to Notion
 
 1. [Create an internal connection](https://www.notion.so/my-integrations) in your Notion workspace with Read content and Insert content. Use the ••• menu on the destination page or database to grant that connection access.
-2. Open Settings → Integrations in ZeroNote. Paste the connection token and a page or database link, then choose **Verify and connect**. For databases with multiple sources, use a specific data source ID.
+2. Open Settings → Integrations in Jotwhen. Paste the connection token and a page or database link, then choose **Verify and connect**. For databases with multiple sources, use a specific data source ID.
 3. Open a note or select up to 40 notes in Review. Choose **Send to Notion**, check the destination, edit the page title and confirm. The new page contains original text and available summaries and details. Raw Only requires separate approval. Archiving is optional and happens after success.
 
 Sending is one-way. Reopen Send to Notion to see existing links. Previously exported IDs are skipped even after changing destinations. After an uncertain delivery check Notion before unlocking the batch. Unlocking after a successful delivery can create duplicates. Disconnect removes the local credential and keeps pages and receipts. To revoke the credential, use Notion. Local connections use ENCRYPTION_SECRET or a private data/notion.key file. Remote databases require ENCRYPTION_SECRET. Keep this key separate from backups. JSON note backups exclude the connection and delivery history. After restoring on another machine, check for existing pages before resending.

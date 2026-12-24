@@ -56,11 +56,11 @@ export function NotionSettings() {
     {message && <p role="alert">{message}</p>}
     <p>Use Send to Notion on a note or in Review. Nothing syncs automatically.</p>
     <details className="border-t pt-3">
-      <summary className="cursor-pointer font-semibold">Use ZeroNote and Notion together via MCP</summary>
+      <summary className="cursor-pointer font-semibold">Use Jotwhen and Notion together via MCP</summary>
       <p className="my-2">Optional. Run the command for your assistant, then authorize Notion in your browser. This connection uses your personal Notion permissions, independently of the token above. Skip clients already connected.</p>
       {["codex mcp add notion --url https://mcp.notion.com/mcp && codex mcp login notion",
         "claude mcp add --scope user --transport http notion https://mcp.notion.com/mcp",
-        "Review my unreviewed ZeroNote ideas. Search Notion for related projects. Show me the matches and ask before writing anything."].map((snippet,index)=>
+        "Review my unreviewed Jotwhen ideas. Search Notion for related projects. Show me the matches and ask before writing anything."].map((snippet,index)=>
           <div className="mb-2" key={snippet}>
             <strong>{["Codex","Claude Code · authorize with /mcp","Try this prompt"][index]}</strong>
             <code className="block select-all break-words">{snippet}</code>

@@ -45,6 +45,6 @@ export function ReminderQuestion({ note, onAnswer, onLater }: ReminderAsk) {
         className="min-w-[150px] flex-1 rounded-full border border-amber-300 bg-white px-3 py-1 focus:border-amber-500 focus:outline-none"
         onChange={e => { setAnswer(e.target.value); setUnclear(false); }}/>
     </div>
-    {unclear && <p role="alert" className="mt-1.5 text-red-700">{ask.retry}</p>}
+    {unclear && <p role="alert" className="mt-1.5 text-rose-700">{ask.retry}</p>}
   </form>;
 }

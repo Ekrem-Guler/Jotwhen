@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
-import zeronote_outbox as queue
+import jotwhen_outbox as queue
 
 
 class OutboxTest(unittest.TestCase):

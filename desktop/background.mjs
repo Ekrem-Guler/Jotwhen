@@ -1,4 +1,4 @@
-// Runs the ZeroNote server and its reminders in the background on Windows and
+// Runs the Jotwhen server and its reminders in the background on Windows and
 // macOS. Started at sign-in by: npm run setup -- --desktop
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { checkReminders, notify } from "./reminders.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 
 if (process.argv.includes("--test")) {
-  await notify("ZeroNote", "Reminders will appear here.");
+  await notify("Jotwhen", "Reminders will appear here.");
   console.log("Test notification sent.");
   process.exit();
 }
@@ -25,7 +25,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { child?.ki
 serve();
 
 function password() {
-  if (process.env.ZERONOTE_PASSWORD) return process.env.ZERONOTE_PASSWORD;
+  if (process.env.JOTWHEN_PASSWORD) return process.env.JOTWHEN_PASSWORD;
   for (const name of [".env.local", ".env"]) {
     const file = join(root, name);
     const value = existsSync(file) && parseEnv(readFileSync(file, "utf8")).APP_PASSWORD;
@@ -33,7 +33,7 @@ function password() {
   }
 }
 const secret = password();
-const headers = secret ? { "x-zeronote-password": secret } : {};
+const headers = secret ? { "x-jotwhen-password": secret } : {};
 const pending = new Set();
 for (;;) {
   await new Promise(resolve => setTimeout(resolve, 15000));

@@ -84,9 +84,9 @@ function EditForm({note,onSave,close,focusTime}:Props & {close:()=>void;focusTim
       <label className="block">Note<textarea required rows={3} className={field} autoFocus={!focusTime} value={text} onChange={e=>setText(e.target.value)}/></label>
       {note.summary && <label className="block">Summary<textarea rows={3} className={field} value={summary} onChange={e=>setSummary(e.target.value)}/></label>}
       <p>Editing text won’t reschedule reminders or run AI.</p>
-      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-rose-700">{error}</p>}
       <div className="flex items-center gap-4">
-        <button type="submit" className="rounded bg-zinc-900 text-white py-2 px-4">{busy?"Saving…":"Save changes"}</button>
+        <button type="submit" className="rounded bg-blue-600 text-white py-2 px-4">{busy?"Saving…":"Save changes"}</button>
         <button type="button" onClick={close}>Cancel</button>
       </div>
     </fieldset>

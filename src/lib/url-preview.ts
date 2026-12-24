@@ -79,7 +79,7 @@ export async function fetchSafeUrlSnippet(url: string): Promise<string | null> {
       res = await fetch(target.toString(), {
         signal,
         headers: {
-          "User-Agent": "ZeroFrictionNotesBot/1.0 (+metadata-preview)",
+          "User-Agent": "JotwhenBot/1.0 (+metadata-preview)",
           Accept: "text/html,application/xhtml+xml",
         },
         redirect: "manual",

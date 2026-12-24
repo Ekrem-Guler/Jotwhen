@@ -1,12 +1,12 @@
 import type { Client, InStatement, Transaction } from "@libsql/client";
 
 // Shared across bundles and dev reloads: every client in this process writes to the same file.
-const shared = globalThis as { zeronoteWrites?: Promise<void> };
+const shared = globalThis as { jotwhenWrites?: Promise<void> };
 
 function nextTurn(): Promise<() => void> {
-  const previous = shared.zeronoteWrites ?? Promise.resolve();
+  const previous = shared.jotwhenWrites ?? Promise.resolve();
   let release!: () => void;
-  shared.zeronoteWrites = new Promise<void>(resolve => { release = resolve; });
+  shared.jotwhenWrites = new Promise<void>(resolve => { release = resolve; });
   return previous.then(() => release);
 }
 

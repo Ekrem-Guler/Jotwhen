@@ -10,7 +10,7 @@ import { parseReminder, switchPeriod } from "@/lib/reminder-parser";
 import { ReminderQuestion, type ReminderAsk } from "./ReminderQuestion";
 
 function readMode(): CaptureMode {
-  const value = localStorage.getItem("zeronote-mode");
+  const value = localStorage.getItem("jotwhen-mode") ?? localStorage.getItem("zeronote-mode");
   return value === "ai" || value === "raw" ? value : "auto";
 }
 function subscribe(handler: () => void) {
@@ -412,7 +412,7 @@ export function CaptureBar({
                 title="Auto skips short notes and tasks. Raw Only also hides the note from MCP."
                 className="rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-700"
                 onChange={e => {
-                  localStorage.setItem("zeronote-mode", e.target.value);
+                  localStorage.setItem("jotwhen-mode", e.target.value);
                   window.dispatchEvent(new Event("storage"));
                   inputRef.current?.focus();
                 }}>
@@ -500,7 +500,7 @@ export function CaptureBar({
                 onClick={() => void submitNote()}
                 disabled={!text.trim() || submittingText}
                 title="Send" aria-label="Save note"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-blue-600 disabled:bg-zinc-300 disabled:text-zinc-500"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 disabled:bg-zinc-300 disabled:text-zinc-500"
               >
                 {submittingText ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

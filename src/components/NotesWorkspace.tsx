@@ -671,7 +671,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
       <div className="flex items-center justify-between px-5 py-6">
         <button onClick={()=>navigate("list")} className="flex items-center gap-2.5">
           <span className="brand-mark" aria-hidden/>
-          <span className="text-[21px] font-bold tracking-[-.055em]">ZeroNote</span>
+          <span className="text-[21px] font-bold tracking-[-.055em]">Jotwhen</span>
         </button>
         <button
           type="button"
@@ -744,7 +744,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-800"
+                  className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
                 >
                   Add
                 </button>
@@ -769,7 +769,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                   }}
                   className={`group flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs transition cursor-pointer ${
                     isActive
-                      ? "bg-[#d3e3fd]/60 text-blue-950 font-semibold"
+                      ? "bg-blue-100 text-blue-950 font-semibold"
                       : "text-zinc-700 hover:bg-zinc-200/60"
                   }`}
                 >
@@ -858,7 +858,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-800"
+                  className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
                 >
                   Create
                 </button>
@@ -980,7 +980,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
         <header className="topline">
           <button aria-label="Open navigation" className="md:hidden" onClick={()=>setMobileDrawerOpen(true)}><Menu size={20}/></button>
           {!sidebarOpen && <button aria-label="Show sidebar" className="hidden md:block" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
-          <span className="brand-mark md:hidden" role="img" aria-label="ZeroNote"/>
+          <span className="brand-mark md:hidden" role="img" aria-label="Jotwhen"/>
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{activeProject.name}</span>
           {hasProcessingNotes && <Loader2 className="animate-spin" size={15}/>}
           <button title="Search" aria-label="Search" onClick={()=>{setSearching(!searching);setSearchQuery("");setFocusedNoteId(null);setComposeHeroMode(false)}}><Search size={17}/></button>
@@ -995,7 +995,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
             <button aria-label="Close search" onClick={()=>{setSearching(false);setSearchQuery("")}}><X size={18}/></button>
           </label>}
           <OfflineQueue refresh={fetchBootstrap} />
-          {repeatNotice && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2 text-xs text-emerald-800">
+          {repeatNotice && <p role="status" className="rounded-xl bg-blue-50 px-4 py-2 text-xs text-blue-800">
             {repeatNotice}
           </p>}
           {toastError && (
@@ -1045,7 +1045,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 <span className="brand-mark mx-auto block" aria-hidden/>
                 <h2 className="font-editorial text-5xl">{projectNotes.length ? "Capture a note" : "What’s on your mind?"}</h2>
                 <p className="mx-auto max-w-sm text-sm leading-relaxed text-zinc-600">
-                  {projectNotes.length ? "Saving to "+activeProject.name : "Write an idea or try “Call Sam tomorrow at 9am”. ZeroNote will pick up the reminder."}
+                  {projectNotes.length ? "Saving to "+activeProject.name : "Write an idea or try “Call Sam tomorrow at 9am”. Jotwhen will pick up the reminder."}
                 </p>
               </div>
               <CaptureBar voiceDisabled={!!subscription}
@@ -1116,7 +1116,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                         }
                         className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
                           focusedNote.metadata.promotedToSpace
-                            ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
                             : "bg-blue-50 text-blue-700 hover:bg-blue-100"
                         }`}
                       >
@@ -1142,7 +1142,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                       }
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
                         focusedNote.metadata.showRawOnly || viewMode === "raw"
-                          ? "bg-zinc-900 text-white"
+                          ? "bg-blue-600 text-white"
                           : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
                       }`}
                     >
@@ -1158,9 +1158,9 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 </div>
 
                 {focusedNote.suggestedSpace && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-indigo-50/80 px-4 py-2.5 text-xs text-indigo-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-blue-50/80 px-4 py-2.5 text-xs text-blue-900">
                     <span className="flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                      <Sparkles className="h-3.5 w-3.5 text-blue-600" />
                       <span>
                         AI Suggestion: Create space{" "}
                         <strong>&ldquo;{focusedNote.suggestedSpace}&rdquo;</strong>
@@ -1176,7 +1176,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                             focusedNote.suggestedSpace!
                           )
                         }
-                        className="rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                        className="rounded-full bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
                       >
                         + Create & Move
                       </button>
@@ -1187,7 +1187,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                             dismissSuggestion: true,
                           })
                         }
-                        className="text-[11px] text-indigo-700 hover:underline"
+                        className="text-[11px] text-blue-700 hover:underline"
                       >
                         Dismiss
                       </button>
@@ -1261,8 +1261,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                           }
                           className={`mt-2 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
                             focusedNote.metadata.isCompleted
-                              ? "border-emerald-600 bg-emerald-600 text-white"
-                              : "border-zinc-300 bg-white hover:border-emerald-600"
+                              ? "border-blue-600 bg-blue-600 text-white"
+                              : "border-zinc-300 bg-white hover:border-blue-600"
                           }`}
                         >
                           {focusedNote.metadata.isCompleted && (
@@ -1309,8 +1309,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                     )}
 
                     {focusedNote.metadata.projectUseCase && (
-                      <div className="border-l-2 border-emerald-500 pl-4 py-1 text-sm text-zinc-700">
-                        <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-700 mb-0.5">
+                      <div className="border-l-2 border-blue-500 pl-4 py-1 text-sm text-zinc-700">
+                        <span className="block text-[11px] font-semibold uppercase tracking-wider text-blue-700 mb-0.5">
                           Project Use Case
                         </span>
                         {focusedNote.metadata.projectUseCase}
@@ -1346,7 +1346,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                 <span
                                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                                     st.done
-                                      ? "border-emerald-600 bg-emerald-600 text-white"
+                                      ? "border-blue-600 bg-blue-600 text-white"
                                       : "border-zinc-300"
                                   }`}
                                 >
@@ -1476,8 +1476,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                   }}
                                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
                                     childDone
-                                      ? "border-emerald-600 bg-emerald-600 text-white"
-                                      : "border-zinc-300 bg-white hover:border-emerald-600"
+                                      ? "border-blue-600 bg-blue-600 text-white"
+                                      : "border-zinc-300 bg-white hover:border-blue-600"
                                   }`}
                                 >
                                   {childDone && <Check className="h-3 w-3" />}
@@ -1501,7 +1501,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                   </span>
 
                                   {isPromoted && childSpace && (
-                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
                                       <Check className="h-2.5 w-2.5" />
                                       <span>{childSpace.name}</span>
                                     </span>
@@ -1633,8 +1633,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                       }}
                                       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
                                         isDone
-                                          ? "border-emerald-600 bg-emerald-600 text-white"
-                                          : "border-zinc-300 bg-white hover:border-emerald-600"
+                                          ? "border-blue-600 bg-blue-600 text-white"
+                                          : "border-zinc-300 bg-white hover:border-blue-600"
                                       }`}
                                     >
                                       {isDone && <Check className="h-3 w-3" />}
@@ -1780,7 +1780,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                           note.suggestedSpace!
                                         );
                                       }}
-                                      className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 hover:bg-indigo-100"
+                                      className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
                                     >
                                       + {note.suggestedSpace}
                                     </button>
@@ -1820,7 +1820,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
         </nav>}
       </div>
 
-      {undo && <div role="status" className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 whitespace-nowrap rounded-lg bg-zinc-900 px-4 py-3 text-sm text-white shadow-lg">
+      {undo && <div role="status" className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 whitespace-nowrap rounded-lg bg-blue-900 px-4 py-3 text-sm text-white shadow-lg">
         {undo.label}<button type="button" className="underline" onClick={undoLast}>Undo</button>
         <button type="button" aria-label="Dismiss undo" onClick={()=>setUndo(null)}>×</button>
       </div>}

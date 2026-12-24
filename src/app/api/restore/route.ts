@@ -55,7 +55,7 @@ function validRepeat(rule: RepeatRule, scheduled: number) {
 
 export async function POST(request: Request) {
   if (!await isAuthenticated(request)) return new Response(null, { status: 401 });
-  const invalid = () => Response.json({error:"Invalid or incomplete ZeroNote backup."},{status:400});
+  const invalid = () => Response.json({error:"Invalid or incomplete Jotwhen backup."},{status:400});
   const parsed = backup.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return invalid();
   const b = parsed.data;

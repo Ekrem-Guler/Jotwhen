@@ -1,5 +1,5 @@
 {
-  "name": "zero-friction-agent-notes",
+  "name": "jotwhen",
   "version": "1.0.0",
   "private": true,
   "description": "Local-first notes with instant capture, plain-language reminders and optional AI.",
@@ -15,7 +15,7 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "lint": "eslint",
-    "service:restart": "npm run build && systemctl --user restart zeronote.service",
+    "service:restart": "npm run build && systemctl --user restart jotwhen.service",
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {

@@ -31,9 +31,9 @@ function mcp() {
     if (check) { console.log(cli+" installed"); continue; }
     if (windows && /[%!&|<>^"()]/.test(node+root)) throw Error("Use the manual MCP instructions for this folder.");
     const list=invoke(["mcp","list"]);
-    if (/\bzeronote\b/i.test(list.stdout || "")) { console.log(cli+" already configured, unchanged"); continue; }
+    if (/\bjotwhen\b/i.test(list.stdout || "")) { console.log(cli+" already configured, unchanged"); continue; }
     if (list.status!==0) { console.warn(cli+" could not list servers, skipped"); process.exitCode=1; continue; }
-    const add=["mcp","add",...(cli==="claude"?["--scope","user"]:[]),"zeronote",...(cli==="agy"?[]:["--"]),node,join(root,"mcp/server.mjs")];
+    const add=["mcp","add",...(cli==="claude"?["--scope","user"]:[]),"jotwhen",...(cli==="agy"?[]:["--"]),node,join(root,"mcp/server.mjs")];
     const ok=invoke(add).status===0;
     console.log(cli+(ok?" registered. Restart the client.":" registration failed. See README."));
     if (!ok) process.exitCode=1;
@@ -45,19 +45,19 @@ async function background() {
   if (!mac && !windows) return console.log("Background start is available on Linux, macOS and Windows.");
   const agents=join(homedir(),"Library/LaunchAgents");
   const file=join(agents,label+".plist");
-  const installed=mac ? existsSync(file) : run("reg.exe",["query",runKey,"/v","ZeroNote"]).status===0;
+  const installed=mac ? existsSync(file) : run("reg.exe",["query",runKey,"/v","Jotwhen"]).status===0;
   if (check || installed) return console.log("Background start "+(installed?"ready":"not installed")+(check?"":", unchanged"));
-  if (await local()) throw Error("Stop the running ZeroNote server first, then run this again.");
+  if (await local()) throw Error("Stop the running Jotwhen server first, then run this again.");
   if (mac) {
-    if (/\/(Desktop|Documents|Downloads)\//.test(root)) console.warn("macOS may block background access to this folder. If ZeroNote does not start, move it to your home folder and run setup again.");
+    if (/\/(Desktop|Documents|Downloads)\//.test(root)) console.warn("macOS may block background access to this folder. If Jotwhen does not start, move it to your home folder and run setup again.");
     mkdirSync(agents,{recursive:true});
     create(file,launchAgent(node,root,homedir()),0o644);
     required("/bin/launchctl",["bootstrap","gui/"+process.getuid(),file]);
   } else {
-    required("reg.exe",["add",runKey,"/v","ZeroNote","/t","REG_SZ","/d",startupCommand(node,root),"/f"]);
+    required("reg.exe",["add",runKey,"/v","Jotwhen","/t","REG_SZ","/d",startupCommand(node,root),"/f"]);
     spawn(node,[join(root,"desktop/background.mjs")],{cwd:root,detached:true,stdio:"ignore",windowsHide:true}).unref();
   }
-  console.log("ZeroNote now starts when you sign in. Open http://localhost:3000\nTo see a test notification: node desktop/background.mjs --test");
+  console.log("Jotwhen now starts when you sign in. Open http://localhost:3000\nTo see a test notification: node desktop/background.mjs --test");
 }
 async function desktop() {
   if (process.platform!=="linux") return background();
@@ -75,8 +75,8 @@ async function desktop() {
   mkdirSync(apps,{recursive:true});
   const services=[];
   for (const [name,cmd] of [
-    ["zeronote",'"'+node+'" "'+next+'" start -H 127.0.0.1 -p 3000'],
-    ["zeronote-notifier",python+' "'+join(root,"desktop/zeronote-notifier.py")+'"']
+    ["jotwhen",'"'+node+'" "'+next+'" start -H 127.0.0.1 -p 3000'],
+    ["jotwhen-notifier",python+' "'+join(root,"desktop/jotwhen-notifier.py")+'"']
   ]) {
     const file=name+".service";
     if (run("systemctl",["--user","cat",file]).status===0 || !create(join(units,file),
@@ -88,9 +88,9 @@ async function desktop() {
     required("systemctl",["--user","daemon-reload"]);
     required("systemctl",["--user","enable","--now",...services]);
   }
-  const capture=python+' "'+join(root,"desktop/zeronote-capture.py")+'"';
-  create(join(apps,"zeronote-capture.desktop"),"[Desktop Entry]\nType=Application\nName=ZeroNote Capture\nExec="+capture+"\nTerminal=false\nCategories=Office;\n",0o755);
-  console.log("Open ZeroNote Capture in Applications. Optional keyboard shortcut (Alt+N) command:\n"+capture);
+  const capture=python+' "'+join(root,"desktop/jotwhen-capture.py")+'"';
+  create(join(apps,"jotwhen-capture.desktop"),"[Desktop Entry]\nType=Application\nName=Jotwhen Capture\nExec="+capture+"\nTerminal=false\nCategories=Office;\n",0o755);
+  console.log("Open Jotwhen Capture in Applications. Optional keyboard shortcut (Alt+N) command:\n"+capture);
 }
 async function main() {
   if ([...args].some(a=>!["--check","--mcp","--desktop","--all"].includes(a))) throw Error("Options: --check, --mcp, --desktop, --all");

@@ -45,7 +45,7 @@ export function OfflineQueue({refresh}:{refresh:()=>Promise<void>}) {
       if (saved) await refresh();
     }
     try {
-      if (navigator.locks) await navigator.locks.request("zeronote-sync",drain);
+      if (navigator.locks) await navigator.locks.request("jotwhen-sync",drain);
       else await drain();
     } catch { setMessage("Offline storage unavailable."); }
     finally { active.current = false; }
@@ -57,7 +57,7 @@ export function OfflineQueue({refresh}:{refresh:()=>Promise<void>}) {
       setCount(items.length);
       setMessage("Waiting for connection");
     }).catch(()=>{});
-    window.addEventListener("zeronote-queued",update);
+    window.addEventListener("jotwhen-queued",update);
     window.addEventListener("online",sync);
     window.addEventListener("focus",sync);
     const timer = setInterval(sync,20000);
@@ -67,7 +67,7 @@ export function OfflineQueue({refresh}:{refresh:()=>Promise<void>}) {
       clearInterval(timer);
       window.removeEventListener("online",sync);
       window.removeEventListener("focus",sync);
-      window.removeEventListener("zeronote-queued",update);
+      window.removeEventListener("jotwhen-queued",update);
     };
   },[sync]);
 

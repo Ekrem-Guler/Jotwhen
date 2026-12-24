@@ -16,7 +16,7 @@ const folders = [
 
 // Returns the program and any arguments that must come first.
 function executable(engine: Subscription): [string, ...string[]] | undefined {
-  if (process.env.ZERONOTE_CLI === "off") return;
+  if (process.env.JOTWHEN_CLI === "off") return;
   for (const dir of folders) {
     const file = join(dir, windows ? engine + ".exe" : engine);
     try {
@@ -72,8 +72,8 @@ export function parseReply(engine:Subscription, stdout:string) {
 
 export async function runSubscription(engine:Subscription,prompt:string) {
   const file = executable(engine);
-  if (!file) throw new Error("Install "+engine+" on the ZeroNote server.");
-  const cwd = await mkdtemp(join(tmpdir(),"zeronote-cli-"));
+  if (!file) throw new Error("Install "+engine+" on the Jotwhen server.");
+  const cwd = await mkdtemp(join(tmpdir(),"jotwhen-cli-"));
   try {
     const claude = engine === "claude";
     const status = await invoke(file,claude ? ["auth","status","--json"] : ["login","status"],cwd,"",6000);

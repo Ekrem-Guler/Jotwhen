@@ -1,4 +1,4 @@
-// Reminder delivery for Windows and macOS. Linux uses zeronote-notifier.py.
+// Reminder delivery for Windows and macOS. Linux uses jotwhen-notifier.py.
 import { execFile } from "node:child_process";
 
 // Windows shows toasts only for registered apps, so borrow PowerShell's registration.
@@ -7,7 +7,7 @@ const toast = [
   "[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]",
   "[void][Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom,ContentType=WindowsRuntime]",
   "$xml=New-Object Windows.Data.Xml.Dom.XmlDocument",
-  "$xml.LoadXml($env:ZERONOTE_TOAST)",
+  "$xml.LoadXml($env:JOTWHEN_TOAST)",
   "$app='{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'",
   "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show((New-Object Windows.UI.Notifications.ToastNotification $xml))",
 ].join("; ");
@@ -18,9 +18,9 @@ const xml = value => value.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 // Note text travels as an argument or environment value, never as part of a script.
 export function notification(platform, title, body) {
   if (platform === "darwin") return { file: "/usr/bin/osascript", env: {}, args: [
-    "-e", "on run argv", "-e", "display notification (item 3 of argv) with title (item 2 of argv)", "-e", "end run", "zeronote", title, body] };
+    "-e", "on run argv", "-e", "display notification (item 3 of argv) with title (item 2 of argv)", "-e", "end run", "jotwhen", title, body] };
   const open = 'activationType="protocol"';
-  return { file: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", toast], env: { ZERONOTE_TOAST:
+  return { file: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", toast], env: { JOTWHEN_TOAST:
     `<toast scenario="reminder" ${open} launch="http://localhost:3000"><visual><binding template="ToastGeneric"><text>${xml(title)}</text><text>${xml(body)}</text></binding></visual>` +
     `<actions><action content="Open" ${open} arguments="http://localhost:3000"/><action content="Dismiss" activationType="system" arguments="dismiss"/></actions></toast>` } };
 }

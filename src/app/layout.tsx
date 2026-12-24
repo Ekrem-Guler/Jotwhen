@@ -25,13 +25,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ZeroNote — Catch every thought",
+  title: "Jotwhen — Catch every thought",
   description:
     "Capture ideas, review your notes and keep track of what matters.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "ZeroNote",
+    title: "Jotwhen",
   },
   icons: {
     icon: "/icon.svg",
