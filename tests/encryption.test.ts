@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -37,7 +37,7 @@ test("a key saved by an earlier version moves to a private random key", async t 
   assert.equal(decryptSecret(after,readFileSync(keyFile)),"gsk-test-only");
   assert.equal(decryptSecret(after),"gsk-test-only");
   assert.equal(row.encrypted_gemini_key,"");
-  assert.equal(statSync(keyFile).mode & 0o777,0o600);
+  if (process.platform !== "win32") assert.equal(statSync(keyFile).mode & 0o777,0o600);
   assert.ok(!readFileSync(file).includes(before),"no copy may remain in unused database space");
 
   const { PUT } = await import("../src/app/api/settings/route");
@@ -71,6 +71,16 @@ test("changing the configuration keeps saved keys readable", async t => {
   assert.equal(decryptSecret(encryptSecret("value",publicKey)),"value");
 });
 
+test("login sessions are signed with the private key", async t => {
+  const { computeSessionToken } = await import("../src/lib/auth");
+  const sign = (key: string | Buffer) => createHmac("sha256",key).update("owner:pass").digest("hex");
+  t.after(() => { delete process.env.ENCRYPTION_SECRET; });
+  assert.equal(computeSessionToken("pass"),sign(readFileSync(keyFile)));
+  assert.notEqual(computeSessionToken("pass"),sign("zero-friction-session-signing-key"));
+  process.env.ENCRYPTION_SECRET = "configured";
+  assert.equal(computeSessionToken("pass"),sign("configured"),"existing sessions stay valid");
+});
+
 test("a damaged key file is reported, not replaced", async () => {
   const { canEncrypt, decryptSecret, encryptSecret } = await import("../src/lib/crypto");
   const original = readFileSync(keyFile);
@@ -78,6 +88,7 @@ test("a damaged key file is reported, not replaced", async () => {
   writeFileSync(keyFile,"short");
   assert.equal(decryptSecret(saved),"");
   assert.equal(canEncrypt(),false);
+  assert.ok((await import("../src/lib/auth")).computeSessionToken("pass"),"login keeps working");
   assert.equal(readFileSync(keyFile,"utf8"),"short");
   writeFileSync(keyFile,original);
   assert.equal(decryptSecret(saved),"value");

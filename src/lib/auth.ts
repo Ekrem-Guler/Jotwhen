@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { isCrossSiteWrite } from "./cors";
+import { sessionKey } from "./crypto";
 
 export const SESSION_COOKIE_NAME = "zf_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
@@ -11,10 +12,8 @@ export function isPasswordProtectionEnabled(): boolean {
 }
 
 export function computeSessionToken(password: string): string {
-  const secret =
-    process.env.ENCRYPTION_SECRET || "zero-friction-session-signing-key";
   return crypto
-    .createHmac("sha256", secret)
+    .createHmac("sha256", sessionKey(password))
     .update(`owner:${password.trim()}`)
     .digest("hex");
 }

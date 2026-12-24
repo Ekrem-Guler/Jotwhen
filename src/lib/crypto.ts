@@ -31,6 +31,12 @@ function currentKey(): Buffer | null {
   return process.env.APP_PASSWORD ? derive(process.env.APP_PASSWORD) : null;
 }
 
+// Signs login sessions. A damaged key file must not lock the owner out.
+export function sessionKey(password: string): string | Buffer {
+  if (process.env.ENCRYPTION_SECRET) return process.env.ENCRYPTION_SECRET;
+  try { return currentKey() ?? derive(password); } catch { return derive(password); }
+}
+
 export function canEncrypt(): boolean {
   try { return currentKey() !== null; } catch { return false; }
 }
