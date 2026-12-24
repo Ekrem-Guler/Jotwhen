@@ -3,7 +3,8 @@ import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import type { NoteRow } from "@/db/schema";
 import { isRawOnly } from "@/lib/note-policy";
 import { z } from "zod";
-import { localTime, completeOccurrence } from "@/lib/recurrence";
+import { dateRule, localTime, completeOccurrence } from "@/lib/recurrence";
+import { parseReminderAnswer } from "@/lib/reminder-question";
 import { after, NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { ensureDbReady } from "@/db";
@@ -48,6 +49,8 @@ export async function PATCH(
     dismissSuggestion?: boolean;
     remindAt?: number | null;
     remindInMinutes?: number | null;
+    remindText?: string;
+    timeZone?: string;
     boardStage?: BoardStage;
 
     action?: "reprocess" | "edit" | "undo";
@@ -78,6 +81,7 @@ export async function PATCH(
     const fail = (error:string,status=400) => NextResponse.json({error},{status});
     if (!edit.success) return fail("Check the text, title and reminder.");
     const { updatedAt, rawText, title, summary, remindAt, series } = edit.data;
+    let reminder = remindAt;
     if (updatedAt !== row.updatedAt || row.status === "processing")
       return fail("Note changed. Reopen the editor to load the latest version.",409);
     const meta = serializeNote(row).metadata;
@@ -87,7 +91,19 @@ export async function PATCH(
       if (remindAt !== null && remindAt <= Date.now()) return fail("Choose a future time.");
       if (remindAt !== null && meta.isCompleted) return fail("Reopen this task before scheduling a reminder.");
       meta.manualReminder = true;
+      delete meta.needsTime;
       if (remindAt === null) delete meta.repeat;
+      else if (meta.repeat?.dates) {
+        // Move this date, keep the later ones.
+        const { dates, zone, lastSent, lastDone } = meta.repeat;
+        const clock = localTime(remindAt,zone).toPlainTime();
+        const later = dates.filter(at => at > row.remindAt!)
+          .map(at => series ? localTime(at,zone).withPlainTime(clock).epochMilliseconds : at);
+        const rule = dateRule([remindAt,...later],zone);
+        reminder = rule.dates![0];
+        if (rule.dates!.length > 1) meta.repeat = { ...rule, lastSent, lastDone };
+        else delete meta.repeat;
+      }
       else if (meta.repeat) {
         const rule = meta.repeat;
         if (rule.until && remindAt > rule.until) return fail("Choose a time before the series ends.");
@@ -99,7 +115,7 @@ export async function PATCH(
     }
     const [changed] = await db.update(notes).set({
       rawText, title, summary,
-      ...(scheduleChanged ? {remindAt, remindedAt:null, metadataJson:JSON.stringify(meta)} : {}),
+      ...(scheduleChanged ? {remindAt:reminder, remindedAt:null, metadataJson:JSON.stringify(meta)} : {}),
       updatedAt: Math.max(Date.now(), row.updatedAt + 1),
     }).where(and(eq(notes.id,id),eq(notes.updatedAt,updatedAt))).returning();
     if (!changed) return fail("Note changed. Reopen the editor.",409);
@@ -170,9 +186,16 @@ export async function PATCH(
   }
 
   if (body.spaceId) meta.manualSpace = true;
-  if ("remindAt" in body || body.remindInMinutes) {
+  const answer = typeof body.remindText === "string"
+    ? parseReminderAnswer(body.remindText.slice(0,200), Date.now(), body.timeZone) : undefined;
+  if (answer === null) return NextResponse.json({ error: "Time not recognized." }, { status: 400 });
+  if (answer && meta.isCompleted)
+    return NextResponse.json({ error: "Reopen this task before scheduling a reminder." }, { status: 400 });
+  if ("remindAt" in body || body.remindInMinutes || answer) {
     meta.manualReminder = true;
+    delete meta.needsTime;
     delete meta.repeat;
+    if (answer?.repeat) meta.repeat = answer.repeat;
   }
   if (body.toggleShowRaw) {
     meta.showRawOnly = !meta.showRawOnly;
@@ -190,7 +213,10 @@ export async function PATCH(
 
   let nextRemindAt = row.remindAt;
   let nextRemindedAt = row.remindedAt;
-  if ("remindAt" in body) {
+  if (answer) {
+    nextRemindAt = answer.at;
+    nextRemindedAt = null;
+  } else if ("remindAt" in body) {
     nextRemindAt =
       typeof body.remindAt === "number" && Number.isFinite(body.remindAt)
         ? Math.round(body.remindAt)

@@ -15,6 +15,8 @@ export function mergeAnalysis(current: NoteRow, analysis: Partial<NoteRow>, repr
   }
   if (user.mergedFrom) merged.mergedFrom = user.mergedFrom;
   if (user.repeat) merged.repeat = user.repeat;
+  if (user.needsTime && !(current.remindAt ?? analysis.remindAt)) merged.needsTime = true;
+  else delete merged.needsTime;
   if (user.reviewState) merged.reviewState = user.reviewState;
   if (user.reviewAfter) merged.reviewAfter = user.reviewAfter;
   if (user.hideFromMcp !== undefined) merged.hideFromMcp = user.hideFromMcp;

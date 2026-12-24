@@ -26,6 +26,8 @@ export interface NoteMetadata {
   reviewAfter?: number;
   manualSpace?: boolean;
   manualReminder?: boolean;
+  /** The note asks for a reminder, but its time could not be read. */
+  needsTime?: boolean;
   isCompleted?: boolean;
   showRawOnly?: boolean;
   promotedToSpace?: boolean;

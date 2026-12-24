@@ -378,7 +378,14 @@ class ZeroNoteCaptureWindow(Gtk.Window):
 
         # Bottom controls row
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.controls = bar
         root.pack_start(bar, False, False, 0)
+
+        # Shown after saving a note that asks for a reminder without a time
+        self.asked = None
+        self.ask_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.ask_box.set_no_show_all(True)
+        root.pack_start(self.ask_box, False, False, 0)
 
         # Project selector
         self.project_combo = Gtk.ComboBoxText()
@@ -721,6 +728,8 @@ class ZeroNoteCaptureWindow(Gtk.Window):
         threading.Thread(target=self.refresh_bootstrap, daemon=True).start()
 
     def on_key_press(self, _widget, event):
+        if self.asked and event.keyval in (Gdk.KEY_F2, Gdk.KEY_F3, Gdk.KEY_F4):
+            return True
         if event.keyval == Gdk.KEY_F3:
             self.edit_latest()
             return True
@@ -844,11 +853,15 @@ class ZeroNoteCaptureWindow(Gtk.Window):
                 self.state["notes"] = self.notes[:40]
                 if not remind_label and saved_note.get("remindAt"):
                     dt = datetime.fromtimestamp(saved_note["remindAt"] / 1000)
-                    remind_label = f" • Auto-reminder {dt.strftime('%H:%M')}"
+                    today = dt.date() == datetime.now().date()
+                    remind_label = f" • Auto-reminder {dt.strftime('%H:%M' if today else '%d %b %H:%M')}"
                 repeat = saved_note.get("metadata", {}).get("repeat")
                 if repeat:
                     remind_label += " · " + repeat["label"]
             save_state(self.state)
+            if saved_note and data.get("ask"):
+                GLib.idle_add(self.ask_time, saved_note, data["ask"])
+                return
             kind_msg = "Comment saved" if payload.get("parentId") else "Note saved"
             notify(f"ZeroNote — {kind_msg}{remind_label}", text[:120])
             GLib.idle_add(Gtk.main_quit)
@@ -863,6 +876,67 @@ class ZeroNoteCaptureWindow(Gtk.Window):
                 GLib.idle_add(Gtk.main_quit)
                 return
             GLib.idle_add(self.show_error, f"Could not save: {exc}")
+
+    def ask_time(self, note, ask):
+        """The note is saved. Only its reminder time is missing."""
+        self.asked = note
+        self.preview_serial += 1
+        for widget in (self.entry, self.preview_bar, self.custom_remind_entry, self.status_label, self.controls):
+            widget.hide()
+
+        question = Gtk.Label(xalign=0)
+        question.set_markup(f"{GLib.markup_escape_text(ask['saved'])} <b>{GLib.markup_escape_text(ask['question'])}</b>")
+        self.ask_box.pack_start(question, False, False, 0)
+        answer = Gtk.Entry(max_length=200, placeholder_text=ask["hint"])
+        answer.get_style_context().add_class("zn-entry")
+        self.ask_box.pack_start(answer, False, False, 0)
+        row = Gtk.Box(spacing=8)
+        self.ask_box.pack_start(row, False, False, 0)
+
+        def finish(problem):
+            if not problem:
+                Gtk.main_quit()
+                return False
+            self.ask_box.set_sensitive(True)
+            self.show_error(problem)
+            answer.grab_focus()
+            return False
+
+        def send(payload):
+            try:
+                req = urllib.request.Request(f"{SERVER_URL}/api/notes/{note['id']}", headers=api_headers(),
+                    method="PATCH", data=json.dumps(payload).encode())
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    saved = json.load(resp)["note"]
+            except (OSError, ValueError, KeyError) as error:
+                GLib.idle_add(finish, ask["retry"] if getattr(error, "code", None) == 400 else ask["failed"])
+                return
+            if saved.get("remindAt"):
+                when = datetime.fromtimestamp(saved["remindAt"] / 1000).strftime("%d %b %H:%M")
+                repeat = saved["metadata"].get("repeat")
+                notify(f"ZeroNote · {when}" + (" · " + repeat["label"] if repeat else ""), saved["rawText"][:120])
+            GLib.idle_add(finish, "")
+
+        def choose(payload):
+            self.ask_box.set_sensitive(False)
+            self.status_label.hide()
+            threading.Thread(target=send, args=(payload,), daemon=True).start()
+
+        def submit(*_):
+            if answer.get_text().strip():
+                zone = os.getenv("TZ") or str(Path("/etc/localtime").resolve()).split("/zoneinfo/")[-1]
+                choose({"remindText": answer.get_text(), "timeZone": zone})
+
+        for choice in ask["choices"]:
+            button = Gtk.Button(label=choice["label"])
+            button.get_style_context().add_class("zn-btn")
+            button.connect("clicked", lambda _, payload=choice["set"]: choose(payload))
+            row.pack_start(button, False, False, 0)
+        answer.connect("activate", submit)
+        self.ask_box.set_no_show_all(False)
+        self.ask_box.show_all()
+        answer.grab_focus()
+        return False
 
     def show_error(self, msg):
         self.submitting = False

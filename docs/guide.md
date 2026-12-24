@@ -59,12 +59,16 @@ In **Auto**, scheduling a recognized reminder does not require a model or API ke
 | Run payroll on the last Friday of every month at 3pm | Calendar-based recurrence |
 | Pay rent every month on the 31st at 9am | Last available day in short months |
 | Call every day at 9am until January 20 | Includes January 20 |
+| Exam on Feb 24 and Feb 25 at 8am | One note, one reminder on each day |
+| Take pills tomorrow at 9am and 5pm | Two reminders on the same day |
 
-A named weekday means the upcoming day. **Next Friday** means Friday of the next Monday-based week. Date-only reminders normally use 9am. Prefer named months or YYYY-MM-DD to avoid ambiguous numeric dates. US time abbreviations such as PT and ET use regional daylight-saving rules. Calendar schedules follow the capture zone, while minute and hour intervals measure elapsed time. When a local hour is skipped by daylight saving, the reminder shifts forward through the gap.
+A note that asks for a reminder without a clear time, such as **remind me about the exam**, is saved first. ZeroNote then asks **When should I remind you?** in the language of the note. Pick a suggestion or type a time such as **tomorrow at 9** or **20 min**. If you close the question, the note keeps a button that asks it again.
+
+A named weekday means the upcoming day. **Next Friday** means Friday of the next Monday-based week. Date-only reminders normally use 9am. Hours from 1 to 5 mean the afternoon unless the note mentions the morning, the night or waking up. Write 03:00 or 3am for the early hours. Prefer named months or YYYY-MM-DD to avoid ambiguous numeric dates. US time abbreviations such as PT and ET use regional daylight-saving rules. Calendar schedules follow the capture zone, while minute and hour intervals measure elapsed time. When a local hour is skipped by daylight saving, the reminder shifts forward through the gap.
 
 The desktop notifier or [background start](#background-start) must be running and connected to the same server. It checks every 15 seconds. After downtime it sends one overdue alert and advances to the next future occurrence. **Complete** applies to one occurrence. Use **Stop repeating** in the note menu to clear the schedule. A new manual reminder also replaces the series.
 
-The parser handles common expressions, not every possible sentence. Check the preview, especially for date ranges and multiple time expressions. Turkish examples include **yarım saat sonra**, **on beş dakika sonra**, **akşam saat 8'de**, **25 aralık'ta**, **haftaya cuma**, **her pazartesi saat 9**, and **iki haftada bir pazartesi**. The abbreviations **sat** and **sun** count as weekdays only next to other scheduling words, because they are also Turkish verbs.
+The parser handles common expressions, not every possible sentence. Check the preview. A date range such as 24-26 February reminds you on its first day only. Turkish examples include **yarım saat sonra**, **on beş dakika sonra**, **akşam saat 8'de**, **25 aralık'ta**, **haftaya cuma**, **hafta sonu**, **ay sonunda**, **9'a çeyrek kala**, **24 ve 25 şubatta saat 8'de**, **her pazartesi saat 9**, and **iki haftada bir pazartesi**. The abbreviations **sat** and **sun** count as weekdays only next to other scheduling words, because they are also Turkish verbs.
 
 ## Background start
 

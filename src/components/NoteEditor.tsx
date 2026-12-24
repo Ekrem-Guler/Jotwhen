@@ -75,11 +75,11 @@ function EditForm({note,onSave,close,focusTime}:Props & {close:()=>void;focusTim
           <input type="datetime-local" className={field} autoFocus={focusTime} value={stamp} required={!!initial && !removed} onChange={e=>{setStamp(e.target.value);setRemoved(false);}}/>
         </label>
         {stamp && <button type="button" className="py-2 underline" onClick={()=>setStamp(stamp.slice(0,11)+flipped)}>Switch to {flipped}</button>}
-        {(stamp || (initial && !removed)) && <button type="button" className="py-2" onClick={()=>{setStamp("");setRemoved(true);}}>{rule?"Stop repeating":"Remove reminder"}</button>}
+        {(stamp || (initial && !removed)) && <button type="button" className="py-2" onClick={()=>{setStamp("");setRemoved(true);}}>{rule && !rule.dates?"Stop repeating":"Remove reminder"}</button>}
       </div>
       {rule && stamp && stamp!==initial && (rule.intervalMs || rule.clocks ?
         <p>Only the next reminder will change.</p> :
-        <label><input type="checkbox" checked={series} onChange={e=>setSeries(e.target.checked)}/> Use this time for future repeats too ({rule.zone})</label>)}
+        <label><input type="checkbox" checked={series} onChange={e=>setSeries(e.target.checked)}/> {rule.dates?"Use this time on the other days too":"Use this time for future repeats too"} ({rule.zone})</label>)}
       {!linked && <label className="block">Title<input required value={title} className={field} onChange={e=>setTitle(e.target.value)}/></label>}
       <label className="block">Note<textarea required rows={3} className={field} autoFocus={!focusTime} value={text} onChange={e=>setText(e.target.value)}/></label>
       {note.summary && <label className="block">Summary<textarea rows={3} className={field} value={summary} onChange={e=>setSummary(e.target.value)}/></label>}

@@ -7,6 +7,8 @@ export type RepeatRule = {
   until?: number;
   remaining?: number;
   clocks?: string[];
+  /** Fixed reminder times in order, for "Feb 24 and Feb 25". */
+  dates?: number[];
   window?: [number,number];
   unit?: "day" | "week" | "month" | "year";
   step: number;
@@ -29,9 +31,19 @@ export function localTime(now: number, zone?: string) {
   }
 }
 
+export function dateRule(times: number[], zone: string): RepeatRule {
+  const dates = [...new Set(times)].sort((a,b) => a-b);
+  const local = dates.map(at => localTime(at,zone));
+  const clocks = local.map(d => d.toPlainTime().toString().slice(0,5));
+  const sameClock = new Set(clocks).size === 1;
+  const label = local.map((d,i) => d.toLocaleString("en-US",{month:"short",day:"numeric"}) + (sameClock ? "" : " "+clocks[i])).join(", ");
+  return { zone, label, step:1, anchor:local[0].toPlainDate().toString(), clock:local[0].toPlainTime().toString(), dates };
+}
+
 // Compute from the original calendar anchor, never from delivery time. This
 // preserves e.g. the 31st after February and wall-clock hours across DST.
 export function nextOccurrence(rule: RepeatRule, after: number): number {
+  if (rule.dates) return rule.dates.find(at => at > after) ?? Infinity;
   if (rule.intervalMs) {
     const anchor = Number(rule.anchor);
     const next = anchor + Math.max(1, Math.floor((after - anchor) / rule.intervalMs) + 1) * rule.intervalMs;
@@ -104,7 +116,7 @@ export function advance(rule: RepeatRule, after: number) {
   }
   if (rule.remaining !== undefined && --rule.remaining <= 0) return null;
   const next = nextOccurrence(rule, after);
-  return rule.until !== undefined && next > rule.until ? null : next;
+  return next === Infinity || (rule.until !== undefined && next > rule.until) ? null : next;
 }
 
 export function activeOccurrence(rule: RepeatRule | undefined, scheduled: number | null) {

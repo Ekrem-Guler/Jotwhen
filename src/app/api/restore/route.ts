@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ensureDbReady } from "@/db";
 import { aiUsage, notes, projects, reviews, spaces, sprints, trash } from "@/db/schema";
 import { isAuthenticated } from "@/lib/auth";
-import { nextOccurrence } from "@/lib/recurrence";
+import { nextOccurrence, type RepeatRule } from "@/lib/recurrence";
 
 const id = z.string().trim().min(1).max(256);
 const str = z.string(), num = z.int(), bool = z.boolean();
@@ -20,12 +20,12 @@ const metadata = z.object({
   categoryTag: optionalText, officialUrl: optionalText, pricingHint: optionalText,
   projectUseCase: optionalText, nextStep: optionalText, errorMessage: optionalText,
   dueDate: optionalText, priority: optionalText, reviewState: str,
-  isCompleted: bool, rawOnly: bool, hideFromMcp: bool, reviewAfter: time, manualReminder: bool, manualSpace: bool,
+  isCompleted: bool, rawOnly: bool, hideFromMcp: bool, reviewAfter: time, manualReminder: bool, manualSpace: bool, needsTime: bool,
   showRawOnly: bool, promotedToSpace: bool,
   repeat: z.object({
     label: str, zone: id, step: num.positive(), anchor: id, clock: str,
     intervalMs: num.positive().optional(), unit: z.enum(["day","week","month","year"]).optional(),
-    days: z.array(num.min(1).max(7)).max(7).optional(), clocks: z.array(str).max(96).optional(),
+    days: z.array(num.min(1).max(7)).max(7).optional(), clocks: z.array(str).max(96).optional(), dates: z.array(time).min(1).max(31).optional(),
     window: z.tuple([num,num]).optional(), remaining: num.optional(), until: time.optional(),
     resumeAt: time.optional(), lastDone: time.optional(), lastSent: time.optional(), ordinal: num.optional(), monthDay: num.optional(),
   }),
@@ -45,6 +45,13 @@ const backup = z.object({
   usageHistory: z.array(z.object({...common,...usage, model:str,
     kind:z.enum(["Analysis","Reanalysis","Review","Question","Transcription","Voice note","Legacy"])})).optional(),
 });
+
+// Fixed dates can end on the scheduled one, so there may be no next date.
+function validRepeat(rule: RepeatRule, scheduled: number) {
+  if (!rule.dates) return Number.isFinite(nextOccurrence(rule, scheduled));
+  new Intl.DateTimeFormat("en", { timeZone: rule.zone });
+  return rule.dates.every((at, i, all) => !i || at > all[i - 1]);
+}
 
 export async function POST(request: Request) {
   if (!await isAuthenticated(request)) return new Response(null, { status: 401 });
@@ -66,7 +73,7 @@ export async function POST(request: Request) {
   try {
     for (const n of b.notes) {
       const meta = metadata.parse(JSON.parse(n.metadataJson));
-      if (meta.repeat && !Number.isFinite(nextOccurrence(meta.repeat, n.remindAt ?? Date.now()))) return invalid();
+      if (meta.repeat && !validRepeat(meta.repeat, n.remindAt ?? Date.now())) return invalid();
       if (n.parentId && parents.get(n.parentId)?.projectId !== n.projectId) n.parentId = null;
       if (n.status === "processing") {
         n.status = "error";

@@ -1,11 +1,12 @@
 import { parse } from "chrono-node/en";
 import { Temporal } from "@js-temporal/polyfill";
-import { localTime, nextOccurrence, type RepeatRule } from "./recurrence";
+import { dateRule, localTime, nextOccurrence, type RepeatRule } from "./recurrence";
 
 type Schedule = { at: number; repeat?: RepeatRule };
 const weekdays = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
 const dayPattern = weekdays.join("|");
 const months = "january february march april may june july august september october november december".split(" ");
+const monthNames = months.map(m => m+"|"+m.slice(0,3)).join("|");
 const numbers = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
 const tr: Record<string,string> = {
   pazartesi:"monday", sali:"tuesday", carsamba:"wednesday", persembe:"thursday",
@@ -27,6 +28,10 @@ const trParts = "sabah|aksam|gece|ogleden sonra|oglen|ogleyin|ogle";
 // "sürüm 4'te" and "sayfa 12'de" are places, not clock times.
 const trLabels = "surum|versiyon|version|iphone|ipad|ios|android|windows|pixel|galaxy|playstation|python|node|next|react|" +
   "bolum|sayfa|madde|adim|asama|faz|phase|kat|oda|salon|sezon|seviye|level|sprint|hafta|unite|soru|tablo|sekil|peron|kapi|no|numara|model|v";
+const trCue = /\b(?:hatirlat(?:ir misin|sana|in)?|beni uyar|uyar beni|bana haber ver)\b/;
+// Last words that look like the past tense but are things to do.
+const trPast = /(?:[dt][iu]|m[iu]s)(?:m|k|n|n[iu]z|l[ae]r)?[.!]*$/;
+const trNouns = /\b(?:kahvalti|toplanti|parti|yedi|alti)[.!]*$/;
 const trSum = (tens?: string, ones?: string) => (tens ? trNumbers[tens] : 0) + (ones ? trNumbers[ones] : 0);
 
 // "sat" and "sun" are also English words and the Turkish verbs for "sell" and
@@ -44,7 +49,40 @@ function weekendDay(word: string, day: string, index: number, s: string) {
 
 // Rewrite spelled-out numbers, dates and parts of the day while the Turkish
 // word order is intact; the shared rules below then read plain clock times.
+// "9'a çeyrek kala", "dokuzu on geçe". The case ending tells the two apart
+// from "gece", which also means night once accents are removed.
+function trRelativeClock(full: string, ten: string | undefined, hourText: string, minuteText: string, side: string) {
+  const word = hourText.replace("dord","dort");
+  const hour = /^\d/.test(word) ? +word : (ten ? 10 : 0) + trNumbers[word];
+  const [tens,ones] = minuteText.split(" ");
+  const minute = tens === "ceyrek" ? 15 : /^\d/.test(tens) ? +tens : trNumbers[tens] + (ones ? trNumbers[ones] : 0);
+  if (hour > 23 || !(minute > 0 && minute < 60)) return full;
+  const total = side === "kala" ? (hour === 1 ? 13 : hour || 24)*60 - minute : hour*60 + minute;
+  return "saat "+Math.floor(total/60)+":"+String(total%60).padStart(2,"0");
+}
+
 function normalizeTurkish(s: string) {
+  const cue = trCue.test(s);
+  const minutes = "ceyrek|(?:on|yirmi) bes|bes|on|yirmi|\\d{1,2}";
+  const hours = "(?:(on) )?(bir|iki|uc|dor[dt]|bes|alti|yedi|sekiz|dokuz|on|\\d{1,2})'?";
+  const timed = cue || new RegExp("\\b(?:saat|yarin|bugun|"+trParts+"|"+trDays+"|"+trMonths.join("|")+")").test(s);
+  s = s.replace(/\b(?:beni uyar|uyar beni|bana haber ver)\b/g,"hatirlat")
+    .replace(new RegExp("\\b(?:saat )?"+hours+"y?[ae] ("+minutes+")(?: dakika| dk)? (kala)\\b","g"),trRelativeClock)
+    .replace(new RegExp("\\b(?:saat )?"+hours+"y?[iu] ("+minutes+")(?: dakika| dk)? (gece)\\b","g"),trRelativeClock)
+    .replace(/\bsaat olarak\b/g,"saat").replace(/\bogle(?:n)? arasi(?:nda)?\b/g,"oglen")
+    .replace(/\byilbasi (?:gecesi|aksami)\b/g,"31 aralik aksam").replace(/\byilbasi(?:nda| gunu)\b/g,"1 ocak")
+    // "24-26 şubat" starts on the 24th; "24, 25 ve 26 şubat" names each day.
+    .replace(new RegExp("\\b(\\d{1,2}) ?[-–] ?\\d{1,2} ?(?=(?:"+trMonths.join("|")+"))","g"),"$1 ")
+    .replace(new RegExp("(?<!\\bsaat )\\b((?:\\d{1,2} ?(?:,|ve|ile|&) ?)+)(\\d{1,2}) ?("+trMonths.join("|")+")","g"),
+      (_,list,last,month) => list.match(/\d+/g).map((day: string) => day+" "+month+" ve ").join("")+last+" "+month)
+    .replace(new RegExp("\\b(her )?((?:"+trDays+")(?:(?:, ?| ve | ile )(?:"+trDays+"))+)( gunleri)?\\b","g"),
+      (_,every,list,days) => every || days ? "her "+list : list.replace(/, ?/g," ve "));
+  if (timed) s = s.replace(new RegExp("(?<!\\b(?:"+trLabels+") )(?<![\\d.,:%])\\b(?:saat )?(\\d{1,2})(?:[.:](\\d{2}))?(?:'?y?[ae])? (?:civari(?:nda)?|sularinda|gibi|dogru)\\b(?! (?:kisi|insan|adet|tane|tl|lira|kullanici))","g"),
+    (full,h,m) => +h > 23 ? full : "saat "+h+(m ? ":"+m : ""));
+  if (timed) s = s.replace(new RegExp("(?<!\\b(?:"+trLabels+") )(?<![\\d.,:%])\\b(\\d{1,2}(?:[.:]\\d{2})?)(?= ve \\d{1,2}(?:[.:]\\d{2})?'?[dt][ae]\\b)","g"),"$1'de");
+  // "hatırlat 23 41" is a time only next to a request or another time word.
+  if (cue) s = s.replace(new RegExp("(^|\\b(?:saat|yarin|bugun|hatirlat|bana|"+trParts+"|"+trDays+") )(?:saat )?([01]\\d|2[0-3]) ([0-5]\\d)(?= (?!(?:dk|dakika|saat|gun|tl|lira|kisi|adet|tane|"+trMonths.join("|")+")\\b)|$)","g"),
+    "$1saat $2:$3");
   return s
     .replace(new RegExp("\\b(?:(on|yirmi|otuz|kirk|elli) ?)?("+trOnes+")?(?= (?:bucuk|dk|sn|dakika|saniye|saat|gun|hafta|ay|yil))","g"),
       (full,tens,ones) => tens || ones ? String(trSum(tens,ones)) : full)
@@ -55,6 +93,7 @@ function normalizeTurkish(s: string) {
     .replace(new RegExp("(?<=\\b(?:saat|gun|yarin|bugun|"+trParts+"|"+trDays+")(?:i|si)? )(onda|birde)\\b","g"),
       (_,n) => n === "onda" ? "10'da" : "1'de")
     .replace(/\b(\d{1,2}) bucuk(?:ta|da)\b/g,"$1:30'da")
+    .replace(new RegExp("\\b(saat|(?:"+trParts+")(?:i|si)?) (\\d{1,2}) bucuk\\b(?! (?:saat|gun|hafta|ay|yil))","g"),"$1 $2:30")
     .replace(/\byarim saat(?: sonra|e)\b/g,"in 30 minutes")
     .replace(/\b(\d{1,3})(?: bucuk|[.,]5) saat(?: sonra|'?e)\b/g,(_,h) => "in "+(+h*60+30)+" minutes")
     .replace(/\b(\d{1,3}) saat (\d{1,3}) (?:dk|dakika)(?: sonra|'?ya)\b/g,(_,h,m) => "in "+(+h*60 + +m)+" minutes")
@@ -77,14 +116,26 @@ function normalizeTurkish(s: string) {
 
 function normalize(input: string) {
   let s = input.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replaceAll("ı","i")
-    .replace(/[’']/g,"'").replace(/https?:\/\/\S+/g," ")
+    .replace(/[’']/g,"'").replace(/https?:\/\/\S+/g," ");
+  const early = /\b(?:morning|night|midnight|sabah\w*|gece\w*|sahur\w*|kalk\w*|uyan\w*|wake|alarm)\b/.test(s);
+  s = s
+    .replace(/(?<![\d.])(0?[1-9]|[12]\d|3[01])\.(0?[1-9]|1[0-2])\.(20\d\d)(?![\d.]*\d)(?:'?[dt][ae]\b)?/g,
+      (_,day,month,year) => months[month-1]+" "+(+day)+", "+year)
+    // Without a year, "15.02" is a date only when the note also names a time.
+    .replace(/(?<![\d.])(0?[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])(?![\d.]*\d)(?=(?:'?[dt][ae])? (?:tarihinde|gunu|saat \d|\d{1,2}[:.]\d{2}|\d{1,2}'?[dt][ae]\b))/g,
+      (_,day,month) => months[month-1]+" "+(+day))
     .replace(/\b(sat|sun)\b\.?/g,weekendDay)
     .replace(/\b(look(?:s|ed|ing)?|star(?:e|es|ed|ing)|glanc(?:e|es|ed|ing)|laugh(?:s|ed|ing)?) at (?=\d+ (?!am\b|pm\b|today|tomorrow|tonight|on\b)[a-z])/g,"$1 ");
   s = normalizeTurkish(s)
     .replace(/\b([01]?\d|2[0-3])\s+([0-5]\d)'?(?:da|ta|de|te)\b/g,"at $1:$2")
     .replace(/\b(\d+)\s*(dk|sn|dakika|saniye|saat|gun|hafta|ay|yil)(?:'?(?:ya|ye|a|e)|\s+sonra)\b/g," in $1 $2 ")
     .replace(/\b(\d+)\s*(dk|sn|dakika|saniye|saat|gun|hafta|ay|yil)(?:te|ta|de|da) bir\b/g,"every $1 $2")
-    .replace(/\b(?:her )?hafta ici\b/g,"every weekday").replace(/\bher hafta sonu\b/g,"every weekend")
+    .replace(/\b(?:her )?hafta ici\b/g,"every weekday").replace(/\bher hafta ?sonu\b/g,"every weekend")
+    .replace(/\b(?:gelecek hafta ?sonu|haftaya hafta ?sonu)\b/g,"next week saturday")
+    .replace(/\b(?:bu |onumuzdeki )?hafta ?sonu(?:nda)?\b(?! (?:icin|ne |plan|fikir|fikr|gezi|tatil|program|etkinli|indirim))/g,
+      (full,_index,all: string) => trPast.test(all.trim()) && !trNouns.test(all.trim()) ? full : "this weekend")
+    .replace(/\bher ay(?:in)? sonu(?:nda)?\b/g,"every month on the last day").replace(/\bay(?:in)? sonu(?:nda|na kadar)\b/g,"month end")
+    .replace(/\b(hafta|ay|yil)(?:da|de) bir\b(?! gun)/g,"her $1")
     .replace(/\b(?:her )?ayin (\d+)'?(?:inde|inda|sinde|sinda)\b/g,"every month on the $1")
     .replace(/\b(?:gelecek hafta|haftaya)\b/g,"next week").replace(/\bobur gun\b/g,"day after tomorrow")
     .replace(/\bogleden sonra\b/g,"afternoon").replace(/\bgece yarisi\b/g,"midnight")
@@ -113,6 +164,16 @@ function normalize(input: string) {
     .replace(/\b(?:every|each) other\b/g,"every 2")
     .replace(/\beach\b/g,"every").replace(/\bevery (?:work|business) ?days?\b/g,"every weekday")
     .replace(/\b(?:end of (?:the )?(?:work ?day|day)|eod|cob)\b/g,"at 5pm")
+    .replace(/\bend of (?:every|each) month\b/g,"every month on the last day")
+    .replace(/\b(?:(?:by|at|before) )?(?:the )?end of (?:the|this) month\b|\b(?:by|at|before) end of month\b/g,"month end")
+    .replace(/\b(?:(?:by|at|before) )?(?:the )?end of (?:the|this) week\b|\b(?:by|at|before) end of week\b|\beow\b/g,
+      (_match,_index,all: string) => timeOfDay(all) ? "on friday" : "on friday at 5pm")
+    .replace(/\bnew year'?s eve\b/g,"december 31").replace(/\b(?:on new year'?s(?: day)?|new year'?s day)\b/g,"january 1")
+    // "Feb 24 and 25" and "24 and 25 February" name two days.
+    .replace(new RegExp("\\b("+monthNames+")\\.? (\\d{1,2})(?:st|nd|rd|th)?((?:(?:,? and |, ?| ?& ?)\\d{1,2}(?:st|nd|rd|th)?(?![\\d:.']))+)(?! ?(?:am|pm|minutes?|hours?|days?|weeks?|people|times)\\b)","g"),
+      (_,month,first,rest: string) => [first,...rest.match(/\d+/g)!].map(day => month+" "+day).join(" and "))
+    .replace(new RegExp("\\b((?:\\d{1,2}(?:st|nd|rd|th)?(?:,? and |, ?| ?& ?))+)(\\d{1,2})(?:st|nd|rd|th)? (?:of )?("+monthNames+")\\b","g"),
+      (_,list: string,last,month) => [...list.match(/\d+/g)!,last].map(day => month+" "+day).join(" and "))
     .replace(/\b(?:tmrw|tmr|tmw)\b/g,"tomorrow")
     .replace(/\b(mon|tue|tues|wed|thu|thur|thurs|fri)\b\.?/g,(_,w) => weekdays.find(d => d.startsWith(w))!)
     .replace(new RegExp("\\b("+dayPattern+")s\\b","g"), "every $1")
@@ -125,6 +186,10 @@ function normalize(input: string) {
       (_,city) => ({"new york":"et","los angeles":"pt",london:"uk",berlin:"cet",istanbul:"trt",tokyo:"jst"} as Record<string,string>)[city])
     .replace(/\b(a|p)\.m\./g,"$1m")
     .replace(/\s+/g," ").trim();
+  // "At 3" and "3:30" mean the afternoon unless the note mentions the night,
+  // the morning or waking up. "03:30" stays as written.
+  if (!early) s = s.replace(/\bat ([1-5])(:\d\d)?(?![\d:.%]|\s*(?:am|pm)\b)|(?<![\d:.,/-])\b([1-5])(:\d\d)\b(?![\d:.%]|\s*(?:am|pm)\b)/g,
+    (_,h,m,hour,minute) => h ? "at "+(+h+12)+(m ?? "") : (+hour+12)+minute);
   s = s.replace(/\b(morning|evening|afternoon|tonight) (?:at )?(\d{1,2})(:\d{2})?\b(?!\s*(?:am|pm)|:)/g,
     (full,part,h,m) => +h > 12 ? full : "at "+h+(m ?? "")+(part === "morning" ? "am" : "pm"));
   return s;
@@ -266,6 +331,35 @@ const zones: Record<string,string> = {
   uk:"Europe/London", trt:"Europe/Istanbul", utc:"UTC", gmt:"UTC", cet:"Europe/Paris", cest:"Europe/Paris", ist:"Asia/Kolkata", jst:"Asia/Tokyo",
 };
 
+const listDate = "(?:(?:next|this) )?(?:"+dayPattern+")|day after tomorrow|tomorrow|today|tonight|(?:"+monthNames+")\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? 20\\d\\d)?|20\\d\\d-\\d\\d-\\d\\d";
+const listClock = "(?:at )*\\d{1,2}[:.]\\d{2}(?:\\s*(?:am|pm))?|(?:at )+\\d{1,2}(?:\\s*(?:am|pm))?|\\d{1,2}\\s*(?:am|pm)|noon|midnight|morning|afternoon|evening";
+const listItem = "(?:on )?(?:(?:"+listDate+")(?:,? (?:"+listClock+"))?|"+listClock+")\\b";
+const dateList = new RegExp("\\b"+listItem+"(?:(?:\\s*,\\s*(?:and |ve )?|\\s+(?:and|ve|ile)\\s+|\\s*&\\s*)"+listItem+")+");
+
+// "Feb 24 and Feb 25 at 8", "tomorrow at 9 and at 17": read each time on its
+// own. A date without a clock takes the next one, a clock the date before it.
+function severalTimes(s: string, nowMs: number, zone: string): Schedule | null {
+  const list = s.match(dateList)?.[0];
+  if (!list) return null;
+  const items = [...list.matchAll(new RegExp("\\b"+listItem,"g"))].map(([item]) =>
+    ({ date:item.match(new RegExp("\\b(?:"+listDate+")\\b"))?.[0], clock:timeOfDay(item.replace(new RegExp("\\b(?:"+listDate+")\\b"),m => m === "tonight" ? m : " ")) }));
+  if (items.length > 31) return null;
+  // "Salı ve perşembe derslerim" only lists days.
+  if (!items.some(x => x.clock) && !timeOfDay(s) && !/\b(?:remind|notify|alert|alarm)\b/.test(s) &&
+    items.every(x => x.date && weekdays.includes(x.date))) return null;
+  const rest = s.replace(list," ");
+  const shared = timeOfDay(rest);
+  const times = items.flatMap((item,i) => {
+    const date = item.date ?? items.slice(0,i).findLast(x => x.date)?.date;
+    const clock = item.clock ?? items.slice(i).find(x => x.clock)?.clock ?? shared ?? items.findLast(x => x.clock)?.clock ?? { hour:9, minute:0 };
+    const at = " at "+clock.hour+":"+String(clock.minute).padStart(2,"0");
+    const found = interpret(date ? "remind me "+(date === "tonight" ? "today" : date)+at : s.replace(list,at),nowMs,zone,true);
+    return found ? [found.at] : [];
+  });
+  const rule = times.length ? dateRule(times,zone) : null;
+  return rule && { at:rule.dates![0], ...(rule.dates!.length > 1 ? { repeat:rule } : {}) };
+}
+
 function interpret(input: string, nowMs: number, zone?: string, nested = false): Schedule | null {
   let s = normalize(input);
   if (!s || /\b(?:do not|don't|never) (?:remind|notify|alert)\b/.test(s)) return null;
@@ -313,10 +407,16 @@ function interpret(input: string, nowMs: number, zone?: string, nested = false):
     return repeated;
   }
   if (/\b(every|hourly|daily|weekly|monthly|yearly|quarterly|annually)\b/.test(s)) return null;
+  const several = nested ? null : severalTimes(s,nowMs,now.timeZoneId);
+  if (several) return several;
 
   const atTime = (day: Temporal.PlainDate, defaultHour=9) =>
     day.toPlainDateTime(clock ?? {hour:defaultHour}).toZonedDateTime(now.timeZoneId).epochMilliseconds;
   if (/\bday after tomorrow\b/.test(s)) return {at:atTime(date.add({days:2}))};
+  if (/\bmonth end\b/.test(s)) {
+    const last = (day: Temporal.PlainDate) => atTime(day.with({day:day.daysInMonth}));
+    return {at:last(date) > nowMs ? last(date) : last(date.with({day:1}).add({months:1}))};
+  }
   const calendar = s.match(/\b(?:in |after )(\d+)\s*(days?|weeks?|months?|years?|quarters?)\b|\bnext (week|month|quarter|year)\b/);
   if (calendar && !new RegExp("\\b("+dayPattern+")\\b").test(s)) {
     const unit = (calendar[2] ?? calendar[3]).replace(/s$/,"");
@@ -348,7 +448,6 @@ function interpret(input: string, nowMs: number, zone?: string, nested = false):
     }
   }
   const dayOfWeek = s.match(new RegExp("\\b(?:(next|this) )?("+dayPattern+")\\b"));
-  const monthNames = months.map(m => m+"|"+m.slice(0,3)).join("|");
   const dated = new RegExp("\\b(?:"+monthNames+")\\.? \\d{1,2}(?:st|nd|rd|th)?\\b|\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:"+monthNames+")\\b").test(s);
   if (dayOfWeek && !dated && (clock || cue || dayOfWeek[1] || /\bon |\bby /.test(s) || s.endsWith(dayOfWeek[0]))) {
     const target = weekdays.indexOf(dayOfWeek[2])+1;
@@ -358,6 +457,8 @@ function interpret(input: string, nowMs: number, zone?: string, nested = false):
     return {at:atTime(date.add({days:diff}))};
   }
   if (/\b(this|next) weekend\b/.test(s)) {
+    if (/\bthis weekend\b/.test(s)) for (let i=0; i<2 && date.dayOfWeek+i>=6 && date.dayOfWeek+i<=7; i++)
+      if (atTime(date.add({days:i})) > nowMs) return {at:atTime(date.add({days:i}))};
     return {at:atTime(date.add({days:(6-date.dayOfWeek+7)%7 || 7}))};
   }
   const englishDate = /\b(today|tomorrow|tonight|next (?:week|month|year)|this (?:morning|afternoon|evening))\b/.test(s);
@@ -405,6 +506,14 @@ export function parseReminder(input: string, nowMs = Date.now(), zone?: string):
   }
 }
 
+// The language of a request such as "hatırlat" or "remind me", if there is one.
+export function reminderRequest(input: string): "tr" | "en" | null {
+  const s = input.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replaceAll("ı","i");
+  if (trCue.test(s) || /\bhatirlat(?:ma|ici) (?:kur|ekle|olustur|ayarla)/.test(s)) return "tr";
+  return /\b(?:remind (?:me|us)(?! of\b)|(?:notify|alert) me|set (?:a |an )?(?:reminder|alarm))\b/.test(s)
+    && !/\b(?:do not|don't|never) (?:remind|notify|alert)\b/.test(s) ? "en" : null;
+}
+
 export function parseNaturalReminderMs(text: string, nowMs = Date.now(), zone?: string) {
   return parseReminder(text,nowMs,zone)?.at ?? null;
 }
@@ -413,6 +522,12 @@ export function parseNaturalReminderMs(text: string, nowMs = Date.now(), zone?: 
 export function switchPeriod(schedule:Schedule, reference:number, zone?:string):Schedule|null {
   const {repeat}=schedule;
   if (repeat?.intervalMs || repeat?.clocks) return null;
+  if (repeat?.dates) {
+    const days=repeat.dates.map(at => localTime(at,repeat.zone));
+    if (new Set(days.map(d => d.toPlainTime().toString())).size>1) return null;
+    const dates=days.map(d => d.with({hour:(d.hour+12)%24}).epochMilliseconds);
+    return dates[0]>reference ? {at:dates[0],repeat:dateRule(dates,repeat.zone)} : null;
+  }
   const local=localTime(schedule.at,zone);
   const hour=(local.hour+12)%24;
   const changed=local.with({hour});

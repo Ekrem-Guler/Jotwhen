@@ -299,8 +299,8 @@ async function sendNote() {
     charCount.textContent = "0/500";
     const at = data.note?.remindAt;
     const label = data.note?.metadata?.repeat?.label;
-    showStatus(at ? (label || "Reminder") + " · " + new Date(at).toLocaleString() : parentId ? "Comment saved ✓" : "Saved ✓", "ok");
-    setTimeout(() => window.close(), at ? 1400 : 380);
+    showStatus(data.ask ? "Saved without a reminder: no time found in the note" : at ? (label || "Reminder") + " · " + new Date(at).toLocaleString() : parentId ? "Comment saved ✓" : "Saved ✓", "ok");
+    setTimeout(() => window.close(), data.ask ? 2600 : at ? 1400 : 380);
   } catch {
     showStatus(`Cannot reach ${serverUrl}`, "err");
     sending = false;

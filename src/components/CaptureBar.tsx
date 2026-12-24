@@ -7,6 +7,7 @@ import type { ClientNote, ClientSpace } from "@/lib/serializers";
 import { captureOrQueue } from "@/lib/outbox";
 import { capturePolicy, parseCapture, type CaptureMode } from "@/lib/capture-policy";
 import { parseReminder, switchPeriod } from "@/lib/reminder-parser";
+import { ReminderQuestion, type ReminderAsk } from "./ReminderQuestion";
 
 function readMode(): CaptureMode {
   const value = localStorage.getItem("zeronote-mode");
@@ -28,6 +29,7 @@ interface CaptureBarProps {
   activeSpaceId: string;
   parentNoteId?: string | null;
   parentNoteTitle?: string | null;
+  ask?: ReminderAsk;
   onNoteCreated: (note: ClientNote) => void;
   onError: (msg: string) => void;
 }
@@ -58,6 +60,7 @@ export function CaptureBar({
   activeSpaceId,
   parentNoteId = null,
   parentNoteTitle = null,
+  ask,
   onNoteCreated,
   onError,
 }: CaptureBarProps) {
@@ -369,6 +372,7 @@ export function CaptureBar({
             <button className="text-blue-700" onClick={() => uploadVoice(retryVoice)}>Retry upload</button>
             <button onClick={() => setRetryVoice(null)}>Discard</button>
           </div>}
+          {ask && <ReminderQuestion key={ask.note.id} {...ask} onAnswer={payload => { ask.onAnswer(payload); inputRef.current?.focus(); }}/>}
           <textarea
             ref={inputRef}
             aria-label={parentNoteId?"Add comment":"Capture a note"}

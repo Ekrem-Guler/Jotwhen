@@ -10,6 +10,7 @@ import { handleCorsPreflight, withCors } from "@/lib/cors";
 import { processAndEnrichNote } from "@/lib/ai-agent";
 import { checkRateLimit, clientAddress, SECURITY_LIMITS } from "@/lib/rate-limit";
 import { parseReminder, switchPeriod } from "@/lib/reminder-parser";
+import { reminderQuestion } from "@/lib/reminder-question";
 import { serializeNote } from "@/lib/serializers";
 
 export async function OPTIONS(request: Request) {
@@ -101,7 +102,9 @@ export async function POST(request: Request) {
     return withCors(request,NextResponse.json({error:"Reminder changed or expired. Check the time and retry."},{status:409}));
   const remindAt = body.disableReminder ? null : manual ?? parsed?.at ?? null;
 
-  const { useAi: shouldAnalyze, spaceId, rawOnly } = capturePolicy(capture, remindAt, body.preferredSpaceId);
+  const ask = remindAt === null && !body.disableReminder ? reminderQuestion(trimmed, Date.now(), body.timeZone) : null;
+
+  const { useAi: shouldAnalyze, spaceId, rawOnly } = capturePolicy(capture, remindAt, body.preferredSpaceId, !!ask);
   const useAi = shouldAnalyze && !body.skipAnalysis;
   const initialRow: typeof notes.$inferInsert = {
     id,
@@ -113,7 +116,7 @@ export async function POST(request: Request) {
     title:
       useAi && trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed,
     summary: useAi ? "AI agent is analyzing..." : "",
-    metadataJson: JSON.stringify({ rawOnly, repeat: parsed?.repeat, manualReminder: body.disableReminder === true }),
+    metadataJson: JSON.stringify({ rawOnly, repeat: parsed?.repeat, manualReminder: body.disableReminder === true, needsTime: ask ? true : undefined }),
     suggestedSpace: null,
     providerUsed: useAi ? "pending" : "raw-only",
     usedByok: false,
@@ -143,10 +146,11 @@ export async function POST(request: Request) {
     suggestedSpace: null,
   };
 
+  const note = serializeNote(saved as typeof notes.$inferSelect);
   return withCors(
     request,
     NextResponse.json(
-      { note: serializeNote(saved as typeof notes.$inferSelect) },
+      { note, ask: note.metadata.needsTime && ask ? ask : undefined },
       { status: 201 }
     )
   );

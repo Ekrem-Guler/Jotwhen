@@ -67,7 +67,8 @@ tool("add_note","Capture without another AI request. Local reminder parsing is e
     if (!projects.some(p=>p.id===args.projectId)) throw new Error("Choose an available project.");
     const {note}=await api("notes",{text:args.text,projectId:args.projectId,mode:"auto",skipAnalysis:true,
       preferredSpaceId:args.space,remindAt:args.remindAt?Date.parse(args.remindAt):null,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});
-    return {id:note.id,space:note.spaceId,remindAt:note.remindAt,repeat:note.metadata.repeat?.label};
+    return {id:note.id,space:note.spaceId,remindAt:note.remindAt,repeat:note.metadata.repeat?.label,
+      ...(note.metadata.needsTime ? {needsTime:"No reminder was set: the text asks for one without a clear time. Ask the user when, then call set_reminder."} : {})};
   });
 tool("complete_task","Complete one task or a specific recurring occurrence.",
   {id,occurrence:z.number().int().optional()},true,async(args,{lookup})=>{

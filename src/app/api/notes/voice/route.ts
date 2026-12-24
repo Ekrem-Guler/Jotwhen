@@ -3,6 +3,7 @@ import { capturePolicy, parseCapture } from "@/lib/capture-policy";
 import { recordUsage } from "@/lib/usage";
 import { eq } from "drizzle-orm";
 import { parseReminder } from "@/lib/reminder-parser";
+import { reminderQuestion } from "@/lib/reminder-question";
 import crypto from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { ensureDbReady } from "@/db";
@@ -86,8 +87,9 @@ export async function POST(request: Request) {
     const manual = Number.isFinite(time) && time > 0 ? time : null;
     const parsed = manual || disabled ? null : parseReminder(tr.transcript, now, String(formData?.get("timeZone") || ""));
     const remindAt = disabled ? null : manual ?? parsed?.at ?? null;
+    const ask = remindAt === null && !disabled && !!reminderQuestion(tr.transcript);
     const { useAi, spaceId, rawOnly } = capturePolicy(parseCapture(tr.transcript, mode, false), remindAt,
-      String(formData?.get("preferredSpaceId") || "") || undefined);
+      String(formData?.get("preferredSpaceId") || "") || undefined, ask);
     // One free credit per note. Enriched voice notes count at analysis time.
     await logVoice(useAi ? "Transcription" : "Voice note");
     const initialRow: typeof notes.$inferInsert = {
@@ -103,7 +105,7 @@ export async function POST(request: Request) {
           ? `${tr.transcript.slice(0, 57)}...`
           : tr.transcript,
       summary: useAi ? "Voice note transcribed, AI agent is structuring..." : "",
-      metadataJson: JSON.stringify({ manualSpace: !useAi, rawOnly, repeat: parsed?.repeat, manualReminder: disabled }),
+      metadataJson: JSON.stringify({ manualSpace: !useAi, rawOnly, repeat: parsed?.repeat, manualReminder: disabled, needsTime: ask || undefined }),
       suggestedSpace: null,
       providerUsed: tr.providerUsed,
       usedByok: tr.usedByok,

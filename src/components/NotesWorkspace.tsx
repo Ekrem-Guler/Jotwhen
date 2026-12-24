@@ -51,6 +51,8 @@ import { Review, Related } from "./Review";
 import { TaskPicker } from "./TaskPicker";
 import { OfflineQueue } from "./OfflineQueue";
 import { NoteEditor } from "./NoteEditor";
+import { reminderRequest } from "@/lib/reminder-parser";
+import { askTime } from "@/lib/reminder-question";
 import { NotionExport } from "./NotionExport";
 import { BackupMenu } from "./BackupMenu";
 import { TrashMenu } from "./TrashMenu";
@@ -83,6 +85,10 @@ function formatReminderLabel(ts: number): string {
   return sameDay
     ? timeStr
     : `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${timeStr}`;
+}
+
+function needsTime(note: ClientNote) {
+  return !!note.metadata.needsTime && !note.metadata.isCompleted && !note.remindAt;
 }
 
 function getTomorrowMorningTs(): number {
@@ -119,6 +125,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
   const [layoutMode, setLayoutMode] = useState<"list" | "review" | "archive" | "reminders">("list");
   const [viewMode, setViewMode] = useState<"ai" | "titles" | "raw">("ai");
   const [openMenuNoteId, setOpenMenuNoteId] = useState<string | null>(null);
+  const [askId, setAskId] = useState<string | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
@@ -347,6 +354,17 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
     }
   }
 
+  function addNote(newNote: ClientNote) {
+    setNotes((prev) => [newNote, ...prev.filter(n => n.id !== newNote.id)]);
+    if (newNote.metadata.needsTime) setAskId(newNote.id);
+  }
+  const askNote = notes.find(n => n.id === askId && needsTime(n));
+  const ask = askNote && {
+    note: askNote,
+    onAnswer: (payload: Record<string, unknown>) => void handlePatchNote(askNote.id, payload),
+    onLater: () => setAskId(null),
+  };
+
   async function handleDeleteNote(noteId: string) {
     try {
       const res = await fetch(`/api/notes/${noteId}`, { method: "DELETE" });
@@ -566,7 +584,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                   }}
                   className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-200"
                 >
-                  {note.metadata.repeat ? "Stop repeating" : "Clear"}
+                  {note.metadata.repeat && !note.metadata.repeat.dates ? "Stop repeating" : "Clear"}
                 </button>
               )}
             </div>
@@ -1035,8 +1053,9 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                 activeProjectName={activeProject.name}
                 spaces={spaces}
                 activeSpaceId={reviewing ? "all" : activeSpaceTab}
+                ask={ask}
                 onNoteCreated={(newNote) => {
-                  setNotes((prev) => [newNote, ...prev.filter(n => n.id !== newNote.id)]);
+                  addNote(newNote);
                   setComposeHeroMode(false);
                 }}
                 onError={(msg) => setToastError(msg)}
@@ -1550,9 +1569,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                   activeSpaceId={reviewing ? "all" : activeSpaceTab}
                   parentNoteId={focusedNote.id}
                   parentNoteTitle={focusedNote.title || focusedNote.rawText}
-                  onNoteCreated={(newNote) => {
-                    setNotes((prev) => [newNote, ...prev.filter(n => n.id !== newNote.id)]);
-                  }}
+                  ask={ask}
+                  onNoteCreated={addNote}
                   onError={(msg) => setToastError(msg)}
                 />
               </div>
@@ -1676,6 +1694,20 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                                         </span>
                                       )}
 
+                                      {needsTime(note) && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setAskId(note.id);
+                                          }}
+                                          className="shrink-0 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 hover:bg-amber-100"
+                                        >
+                                          <Bell className="h-2.5 w-2.5" />
+                                          {askTime(reminderRequest(note.rawText) ?? "en").question}
+                                        </button>
+                                      )}
+
                                       {!isRaw &&
                                         note.metadata.subtasks &&
                                         note.metadata.subtasks.length > 0 && (
@@ -1771,9 +1803,8 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
                   activeProjectName={activeProject.name}
                   spaces={spaces}
                   activeSpaceId={reviewing ? "all" : activeSpaceTab}
-                  onNoteCreated={(newNote) => {
-                    setNotes((prev) => [newNote, ...prev.filter(n => n.id !== newNote.id)]);
-                  }}
+                  ask={ask}
+                  onNoteCreated={addNote}
                   onError={(msg) => setToastError(msg)}
                 />
               </div>
