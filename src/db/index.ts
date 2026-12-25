@@ -1,22 +1,16 @@
 import fs from "node:fs";
-import path from "node:path";
 import { createClient, type Client } from "@libsql/client";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { eq, asc } from "drizzle-orm";
 import * as schema from "./schema";
 import { queueWrites } from "./write-queue";
-import { databaseUrl, DEFAULT_DB_URL } from "./location";
+import { databaseUrl, localDataDir } from "./location";
 import { upgradeSecret } from "@/lib/crypto";
 
 function resolveDbUrl(): string {
-  const url = databaseUrl();
-  if (url === DEFAULT_DB_URL) {
-    const dataDir = path.join(process.cwd(), "data");
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
-    }
-  }
-  return url;
+  const dir = localDataDir();
+  if (dir) fs.mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true, mode: 0o700 });
+  return databaseUrl();
 }
 
 let clientSingleton: Client | null = null;
@@ -403,7 +397,7 @@ export async function ensureDbReady(): Promise<LibSQLDatabase<typeof schema>> {
       } else {
         // Older keys stay readable, so a failure here can wait for the next start.
         await upgradeStoredKeys(existingSettings[0], db, client).catch(() =>
-          console.error("Saved API keys were not re-encrypted. Check data/encryption.key."));
+          console.error("Saved API keys were not re-encrypted. Check the encryption.key file next to the database."));
       }
     })().catch((err) => {
       initPromise = null;

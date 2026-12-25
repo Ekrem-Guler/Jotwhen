@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // npm run pack builds a copy that runs without the project folder.
+  ...(process.env.JOTWHEN_PACK ? { output: "standalone" as const, distDir: ".next-pack" } : {}),
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,

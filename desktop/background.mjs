@@ -1,42 +1,100 @@
-// Runs the Jotwhen server and its reminders in the background on Windows and
-// macOS. Started at sign-in by: npm run setup -- --desktop
-import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+// Runs the Jotwhen server and its reminders in the background. Started by the
+// jotwhen command, or on Windows and macOS at sign-in by: npm run setup -- --desktop
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
+import { address, answers, chosenPort, firstPort, packaged, page, root, state, stateFile, version } from "./launch.mjs";
 import { checkReminders, notify } from "./reminders.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-
 if (process.argv.includes("--test")) {
-  await notify("Jotwhen", "Reminders will appear here.");
+  await notify("Jotwhen", "Reminders will appear here.", page(firstPort));
   console.log("Test notification sent.");
   process.exit();
 }
 
-let child;
-function serve() {
-  child = spawn(process.execPath, [join(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", "3000"],
-    { cwd: root, stdio: "inherit", windowsHide: true });
-  child.on("exit", () => setTimeout(serve, 5000));
+const id = randomUUID();
+let port = firstPort, server, notifier, closing = false;
+
+function close(code = 0) {
+  closing = true;
+  server?.kill();
+  notifier?.kill();
+  if (packaged && state()?.id === id) rmSync(stateFile, { force: true });
+  process.exit(code);
 }
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { child?.kill(); process.exit(); });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => close());
+
+const free = candidate => new Promise(resolve => {
+  const probe = createServer();
+  probe.once("error", () => resolve(false));
+  probe.listen(candidate, "127.0.0.1", () => probe.close(() => resolve(true)));
+});
+const save = flag => writeFileSync(stateFile, JSON.stringify({ id, pid: process.pid, port, version }), { flag, mode: 0o600 });
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; } };
+
+// Two assistants can start Jotwhen at the same moment. Only one may win, or
+// every reminder would appear twice.
+async function claim() {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { save("wx"); return true; } catch (error) { if (error.code !== "EEXIST") throw error; }
+    const other = state();
+    const recent = Date.now() - (statSync(stateFile, { throwIfNoEntry: false })?.mtimeMs ?? 0) < 60000;
+    if (other?.port && await answers(other.port) || recent && other?.pid && alive(other.pid)) return false;
+    rmSync(stateFile, { force: true });
+  }
+  return false;
+}
+
+if (packaged) {
+  if (!await claim()) process.exit();
+  while (!await free(port)) {
+    if (chosenPort || ++port >= firstPort + 20) {
+      console.error("Port " + firstPort + " is in use. Set JOTWHEN_PORT to a free port.");
+      close(1);
+    }
+  }
+  save("w");
+  setInterval(() => { const now = state(); if (!now || now.id && now.id !== id) close(); }, 1000);
+}
+
+function serve() {
+  server = packaged
+    ? spawn(process.execPath, [join(root, "app/server.js")],
+      { cwd: join(root, "app"), stdio: ["ignore", "inherit", "inherit", "ipc"], windowsHide: true, env: { ...process.env, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(port) } })
+    : spawn(process.execPath, [join(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(port)],
+      { cwd: root, stdio: "inherit", windowsHide: true });
+  server.on("exit", () => { if (!closing) setTimeout(serve, 5000); });
+}
 serve();
 
 function password() {
   if (process.env.JOTWHEN_PASSWORD) return process.env.JOTWHEN_PASSWORD;
+  if (packaged) return;
   for (const name of [".env.local", ".env"]) {
     const file = join(root, name);
     const value = existsSync(file) && parseEnv(readFileSync(file, "utf8")).APP_PASSWORD;
     if (value) return value;
   }
 }
-const secret = password();
-const headers = secret ? { "x-jotwhen-password": secret } : {};
-const pending = new Set();
-for (;;) {
-  await new Promise(resolve => setTimeout(resolve, 15000));
-  await checkReminders({ server: "http://127.0.0.1:3000", headers, pending })
-    .catch(error => console.error("Reminder check failed:", error.name));
+
+async function remind() {
+  const secret = password();
+  const headers = secret ? { "x-jotwhen-password": secret } : {};
+  const pending = new Set();
+  for (;;) {
+    await new Promise(resolve => setTimeout(resolve, 15000));
+    await checkReminders({ server: address(port), headers, pending, send: (title, body) => notify(title, body, page(port)) })
+      .catch(error => console.error("Reminder check failed:", error.name));
+  }
 }
+
+// On Linux the Python notifier adds Complete and snooze buttons. It needs
+// PyGObject, which most desktops have. Without it, plain notifications.
+const python = "/usr/bin/python3";
+if (process.platform === "linux" && packaged && spawnSync(python, ["-c", "from gi.repository import Gio, GLib"]).status === 0) {
+  notifier = spawn(python, ["-B", join(root, "app/desktop/jotwhen-notifier.py")], { stdio: "inherit", env: { ...process.env, JOTWHEN_URL: address(port), JOTWHEN_PARENT: String(process.pid) } });
+  notifier.on("exit", () => { if (!closing) remind(); });
+} else remind();

@@ -4,11 +4,10 @@ export function getExtensionCorsHeaders(
   request: Request
 ): Record<string, string> {
   const origin = request.headers.get("origin") || "";
+  // Not other localhost ports: any program under development can be there.
   const isAllowed =
     origin.startsWith("moz-extension://") ||
-    origin.startsWith("chrome-extension://") ||
-    origin === "http://localhost:3000" ||
-    origin === "http://127.0.0.1:3000";
+    origin.startsWith("chrome-extension://");
 
   if (!isAllowed) return {};
 

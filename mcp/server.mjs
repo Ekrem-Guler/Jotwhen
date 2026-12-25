@@ -2,21 +2,30 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { address, firstPort, packaged, page as pageAt, start, state, version } from "../desktop/launch.mjs";
 import { notionMarkdown } from "../src/lib/notion.mjs";
 
-const server = new McpServer({name:"jotwhen",version:"1.0.0"});
-const port = z.coerce.number().int().min(1).max(65535).parse(process.env.JOTWHEN_PORT || 3000);
+const server = new McpServer({name:"jotwhen",version},{instructions:
+  "Jotwhen keeps the user's notes and reminders on this computer. They can open them at "+pageAt(state()?.port ?? firstPort)+"."+
+  (packaged ? " It starts by itself and stays on after this session so reminders appear. To stop it: npx jotwhen@latest stop" : "")});
 const allowed = process.env.JOTWHEN_PROJECTS?.split(",").map(s=>s.trim());
 const readonly = process.env.JOTWHEN_READ_ONLY === "1";
 const id = z.string().min(1).max(100);
 const page = {projectId:id.optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(40).default(15)};
 const ids = z.array(id).min(1).max(40);
 const timestamp = z.string().datetime({offset:true}).describe("ISO 8601 with timezone offset");
+let port;
 async function api(route,body,method=body?"POST":"GET") {
   const headers = {"Content-Type":"application/json"};
   if (process.env.JOTWHEN_PASSWORD) headers["x-jotwhen-password"]=process.env.JOTWHEN_PASSWORD;
-  const r = await fetch("http://127.0.0.1:"+port+"/api/"+route,{
+  const send = port => fetch(address(port)+"/api/"+route,{
     method,headers,body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(10000),
+  });
+  // Start the app and try once more, unless a write may already have arrived.
+  const r = await send(port ??= await start()).catch(async error => {
+    port = undefined;
+    if (error.name === "TimeoutError" || method !== "GET" && error.cause?.code !== "ECONNREFUSED") throw error;
+    return send(port = await start());
   });
   if (!r.ok) throw new Error("Jotwhen HTTP "+r.status+". Check login, rate limits or refresh the note.");
   return r.json();
@@ -90,3 +99,5 @@ tool("save_review","Save your own analysis of selected notes in one project. Use
 tool("prepare_notion_export","Prepare selected notes as Markdown. Only send to Notion with explicit user approval via a separate Notion connector.",
   {ids},false,(args,{lookup})=>({markdown:notionMarkdown(args.ids.map(lookup))}));
 await server.connect(new StdioServerTransport());
+// Reminders should work as soon as the assistant is open. Errors show up on the first request.
+if (packaged) start().catch(()=>{});

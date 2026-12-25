@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { notionConnection } from "@/db/schema";
 import type { ClientNote } from "./serializers";
+import { localDataDir } from "@/db/location";
 import { localKey } from "./crypto";
 import { notionMarkdown } from "./notion.mjs";
 
@@ -14,9 +16,12 @@ export class NotionError extends Error {
 export function notionKey() {
   if (process.env.ENCRYPTION_SECRET)
     return createHash("sha256").update("notion:"+process.env.ENCRYPTION_SECRET).digest();
-  if (process.env.DATABASE_URL && !process.env.DATABASE_URL.startsWith("file:"))
+  const dir = localDataDir();
+  if (!dir)
     throw new NotionError("Configure ENCRYPTION_SECRET on your server before connecting.");
-  try { return localKey(join(process.cwd(),"data","notion.key")); }
+  // Earlier versions always kept this key in the project folder.
+  const earlier = join(process.cwd(),"data","notion.key");
+  try { return localKey(existsSync(/*turbopackIgnore: true*/ earlier) ? earlier : join(dir,"notion.key")); }
   catch { throw new NotionError("Check the local Notion encryption key."); }
 }
 

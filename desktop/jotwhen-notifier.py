@@ -149,7 +149,11 @@ def report_rejected(path):
 
 def poll():
     from jotwhen_outbox import sync
+    parent = os.environ.get("JOTWHEN_PARENT")
     while True:
+        # Started by the jotwhen command: never outlive it, or reminders appear twice.
+        if parent and os.getppid() != int(parent):
+            os._exit(0)
         try:
             check_due_reminders()
             rejected = sync(SERVER_URL, APP_PASSWORD)

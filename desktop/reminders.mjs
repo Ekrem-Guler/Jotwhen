@@ -1,4 +1,4 @@
-// Reminder delivery for Windows and macOS. Linux uses jotwhen-notifier.py.
+// Reminder delivery for Windows and macOS, and for Linux without jotwhen-notifier.py.
 import { execFile } from "node:child_process";
 
 // Windows shows toasts only for registered apps, so borrow PowerShell's registration.
@@ -16,17 +16,19 @@ const text = (value, max) => [...value.toWellFormed().replace(/[^\t\n\r -\u{10ff
 const xml = value => value.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
 // Note text travels as an argument or environment value, never as part of a script.
-export function notification(platform, title, body) {
+export function notification(platform, title, body, page = "http://localhost:3000") {
   if (platform === "darwin") return { file: "/usr/bin/osascript", env: {}, args: [
     "-e", "on run argv", "-e", "display notification (item 3 of argv) with title (item 2 of argv)", "-e", "end run", "jotwhen", title, body] };
+  // Linux notification services read the body as markup, but not the title.
+  if (platform === "linux") return { file: "notify-send", env: {}, args: ["-a", "Jotwhen", "--", title, xml(body)] };
   const open = 'activationType="protocol"';
   return { file: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", toast], env: { JOTWHEN_TOAST:
-    `<toast scenario="reminder" ${open} launch="http://localhost:3000"><visual><binding template="ToastGeneric"><text>${xml(title)}</text><text>${xml(body)}</text></binding></visual>` +
-    `<actions><action content="Open" ${open} arguments="http://localhost:3000"/><action content="Dismiss" activationType="system" arguments="dismiss"/></actions></toast>` } };
+    `<toast scenario="reminder" ${open} launch="${page}"><visual><binding template="ToastGeneric"><text>${xml(title)}</text><text>${xml(body)}</text></binding></visual>` +
+    `<actions><action content="Open" ${open} arguments="${page}"/><action content="Dismiss" activationType="system" arguments="dismiss"/></actions></toast>` } };
 }
 
-export function notify(title, body) {
-  const { file, args, env } = notification(process.platform, title, body);
+export function notify(title, body, page) {
+  const { file, args, env } = notification(process.platform, title, body, page);
   return new Promise((resolve, reject) => execFile(file, args, { env: { ...process.env, ...env }, timeout: 15000, windowsHide: true },
     error => error ? reject(error) : resolve()));
 }

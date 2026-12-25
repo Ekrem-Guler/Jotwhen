@@ -46,7 +46,7 @@ export async function PUT(request: Request) {
     return NextResponse.json({error:"Install the selected CLI first."},{status:400});
 
   if ([body.geminiApiKey, body.openaiApiKey, body.hfApiKey, body.groqApiKey].some(key => key?.trim()) && !canEncrypt())
-    return NextResponse.json({error:"Set ENCRYPTION_SECRET or check data/encryption.key before saving an API key."},{status:400});
+    return NextResponse.json({error:"Set ENCRYPTION_SECRET or check the encryption.key file next to the database before saving an API key."},{status:400});
 
   let nextEncryptedGemini = current?.encryptedGeminiKey || "";
   if (body.clearGeminiKey) {
