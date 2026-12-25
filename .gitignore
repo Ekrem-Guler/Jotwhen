@@ -54,3 +54,6 @@ next-env.d.ts
 # python
 __pycache__/
 *.pyc
+
+# landing page, made by: node site/build.mjs
+/site/index.html

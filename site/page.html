@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jotwhen: jot it, say when</title>
+<meta name="description" content="Write a note the way you would say it. If there is a time in the sentence, Jotwhen finds it and reminds you. Free, open source, on your own computer.">
+<meta property="og:title" content="Jotwhen: jot it, say when">
+<meta property="og:description" content="A free, open source app for quick notes that come back at the time you wrote in them.">
+<meta property="og:url" content="https://ekrem-guler.github.io/Jotwhen/">
+<meta property="og:type" content="website">
+<link rel="canonical" href="https://ekrem-guler.github.io/Jotwhen/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Jotwhen","applicationCategory":"ProductivityApplication","operatingSystem":"Windows, macOS, Linux","softwareVersion":"{{version}}","license":"https://opensource.org/license/mit","url":"https://ekrem-guler.github.io/Jotwhen/","description":"A free, open source app for notes and reminders. It reads the time in what you write and reminds you then.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%232743e3'/%3E%3Cpath d='M55 47V63A15 15 0 0 1 40 78H36' fill='none' stroke='%23fff' stroke-width='12' stroke-linecap='round'/%3E%3Ccircle cx='55' cy='23' r='13' fill='%23ffd23f'/%3E%3Cpath d='M55 16V23H60.5' fill='none' stroke='%231a2456' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>/*css*/</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="logo" viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#2743e3"/><path d="M55 47V63A15 15 0 0 1 40 78H36" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/><circle cx="55" cy="23" r="13" fill="#ffd23f"/><path d="M55 16V23H60.5" fill="none" stroke="#1a2456" stroke-width="3.6" stroke-linecap="round"/></symbol></svg>
+<div class="j">
+<div class="body" aria-hidden="true"></div>
+<header class="now"><div>
+  <svg class="clock" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="50" fill="#ffd23f"/><g id="ticks"></g><line id="mh" y2="-32" stroke="#1a2456" stroke-width="7" stroke-linecap="round"/><line id="hh" y2="-19" stroke="#1a2456" stroke-width="9" stroke-linecap="round"/></svg>
+  <div class="bar"><span class="read" id="read"></span><span class="day"><b id="day"></b><span id="gap"></span></span>
+    <nav><a href="https://github.com/Ekrem-Guler/Jotwhen">GitHub</a><button class="lang" id="lang" type="button"></button><a class="go" href="#install" data-tr="Kur">Install</a></nav></div>
+</div></header>
+<main>
+<section class="hero">
+  <h1 data-tr="Yaz geç.<br>Saatini söyle.">Jot it.<br>Say when.</h1>
+  <p class="what" data-tr="Jotwhen, not ve hatırlatma uygulaması. Aklındakini söylediğin gibi yazarsın. Cümlede bir saat varsa bulur ve o saatte sana hatırlatır. Ücretsiz, açık kaynak, kendi bilgisayarında çalışır.">Jotwhen is an app for notes and reminders. You write the way you talk. If there is a time in the sentence, it finds it and reminds you then. Free, open source, on your own computer.</p>
+  <form class="panel" id="panel">
+    <div class="grow"><div id="echo" aria-hidden="true"></div><textarea id="note" rows="1" maxlength="160" spellcheck="false" autocomplete="off" enterkeyhint="done"></textarea></div>
+    <div class="act"><output id="found" aria-live="polite"></output><button type="button" id="flip" hidden></button><button class="save" id="save" data-tr="Kaydet">Save it</button></div>
+  </form>
+  <div class="try" id="try"></div>
+  <p class="ahead" id="ahead"></p>
+</section>
+
+<section class="way" id="ways">
+  <span class="at"></span>
+  <div><h2 data-tr="Ne yapıyorsan, tam ortasında">In the middle of something else</h2>
+  <p data-tr="<kbd>Alt+N</kbd> tuşlarına bas. Kullandığın programın üstüne küçük bir pencere açılır. Yaz, Enter’a bas, işine dön. Windows’ta ve Linux’ta var, Linux’ta kaynak koddan kurulur.">Press <kbd>Alt+N</kbd>. A small window opens over whatever you are using. Type, press Enter, go back to work. It is there on Windows, and on Linux if you install from source.</p></div>
+  <div class="shot" aria-hidden="true"><div class="t"><svg><use href="#logo"/></svg>Jotwhen</div><div class="in" id="s1"></div><div class="when" id="w1"></div><div class="row"><span data-tr="Esc kapatır, yazdığın kalır">Esc closes it and keeps your text</span><b data-tr="Kaydet ↵">Save ↵</b></div></div>
+</section>
+
+<section class="way">
+  <span class="at"></span>
+  <div><h2 data-tr="Yapay zekâ asistanına söyle">Tell the assistant you already have open</h2>
+  <p data-tr="Claude Code, Codex, Antigravity veya Cursor gibi bir program kullanıyorsan ona söylemen yeter. Notu Jotwhen’e yazar, saati gelince bilgisayarın bildirim gösterir. “Bugün yapılacak ne var?” diye de sorabilirsin.">If you use a program like Claude Code, Codex, Antigravity or Cursor, say it there. It puts the note in Jotwhen, and your computer shows a notification when the time comes. You can also ask “what do I have to do today?”</p></div>
+  <div class="talk"><p class="me" id="s2"></p><p class="it" id="w2"></p></div>
+</section>
+
+<section class="way">
+  <span class="at"></span>
+  <div><h2 data-tr="Ya da tarayıcıda, hepsi bir arada">Or in the browser, with everything in one place</h2>
+  <p data-tr="Jotwhen bilgisayarında arka planda çalışır, sayfası <code>localhost:5689</code> adresinde açılır. Saati olan notlar bu sayfadaki gibi j’nin gövdesine asılır. Saati olmayanlar altında bekler.">Jotwhen runs quietly on your computer and its page is at <code>localhost:5689</code>. Notes with a time hang on the j, like on this page. Notes without one wait underneath.</p></div>
+  <div class="shot" aria-hidden="true"><div class="t"><svg><use href="#logo"/></svg>localhost:5689</div><div class="in" id="s3"></div><div class="when" id="w3"></div></div>
+</section>
+
+<section class="set" id="install">
+  <span class="at"></span>
+  <h2 data-tr="Kurmak tek satır">Installing is one line</h2>
+  <p data-tr="Hangi programı kullandığını ve bilgisayarını seç. Aşağıdaki satır ona göre değişir.">Pick what you use and what computer you have. The line below changes to match.</p>
+  <fieldset><legend data-tr="Nereden kullanacaksın?">Where will you use it?</legend><div class="pick" id="tools"></div></fieldset>
+  <fieldset><legend data-tr="Bilgisayarın">Your computer</legend><div class="pick" id="systems"></div></fieldset>
+  <p class="phone" id="phone" hidden data-tr="Şu an telefondasın. Jotwhen bilgisayara kurulur, bu sayfayı orada aç.">You are on a phone. Jotwhen goes on a computer, so open this page there.</p>
+  <ol class="steps" id="steps" aria-live="polite"></ol>
+</section>
+
+<section class="plain">
+  <span class="at"></span>
+  <h2 data-tr="Kurmadan önce bil">Before you install it</h2>
+  <dl>
+    <div><dt data-tr="Ücreti">What it costs</dt><dd data-tr="Ücretsiz. Kodu MIT lisansıyla açık.">Nothing. The code is open, under the MIT licence.</dd></div>
+    <div><dt data-tr="Notların nerede">Where your notes are</dt><dd id="where"></dd></div>
+    <div><dt data-tr="Bilgisayar bozulursa">If the computer breaks</dt><dd data-tr="Bir klasör seçersin, Jotwhen her gün oraya bir yedek bırakır. Dropbox veya OneDrive gibi bir klasör seçersen notlarını yeni bilgisayarda geri yüklersin.">You choose a folder and Jotwhen puts a backup there every day. If it is a folder like Dropbox or OneDrive, you can restore your notes on a new computer.</dd></div>
+    <div><dt data-tr="Hesap ve takip">Account and tracking</dt><dd data-tr="Hesap açmazsın. Jotwhen seni izlemez.">There is no account. Jotwhen does not track you.</dd></div>
+    <div><dt data-tr="Yapay zekâ">AI</dt><dd data-tr="Gerekmez. Saati bulan şey sıradan kod, bu sayfada da o çalışıyor. İstersen özet için kendi yapay zekânı bağlarsın.">Not needed. The time is found by ordinary code, the same code this page is running. You can connect your own AI if you want summaries.</dd></div>
+    <div><dt data-tr="Diller">Languages</dt><dd data-tr="Türkçe ve İngilizce cümlelerdeki saatleri okur. Ekranları şimdilik İngilizce.">It reads times in English and Turkish sentences. Its screens are in English.</dd></div>
+    <div><dt data-tr="Bilgisayar kapalıyken">When the computer is off</dt><dd data-tr="Hatırlatma gelmez. İlk açılışta Jotwhen’in bilgisayarla birlikte başlamasını seçebilirsin.">Reminders do not reach you. The first time it opens, you can choose to start Jotwhen with the computer.</dd></div>
+    <div><dt data-tr="Telefon">Phone</dt><dd data-tr="Henüz telefon uygulaması ve telefon bildirimi yok. İstiyorsan <a href='https://github.com/Ekrem-Guler/Jotwhen/issues'>bana yaz</a>. Yeterince kişi isterse yaparım.">There is no phone app and no phone notification yet. If you want one, <a href="https://github.com/Ekrem-Guler/Jotwhen/issues">tell me</a>. If enough people do, I will make it.</dd></div>
+    <div><dt>Mac</dt><dd data-tr="Çalışması gerekir ama henüz gerçek bir Mac’te denemedim. Alt+N penceresi Mac’te yok.">It should work, but I have not tried it on a real Mac yet. The Alt+N window is not on Mac.</dd></div>
+    <div><dt data-tr="Kim yaptı">Who made it</dt><dd data-tr="Tek kişi, birçok yapay zekâ aracının yardımıyla. Merak ediyorsan <a href='https://github.com/Ekrem-Guler/Jotwhen'>kodun tamamı burada</a>.">One person, with the help of many AI tools. If you want to check, <a href="https://github.com/Ekrem-Guler/Jotwhen">all of the code is here</a>.</dd></div>
+  </dl>
+  <details><summary data-tr="Vazgeçersen">If you change your mind</summary><p id="leave"></p></details>
+</section>
+
+<section class="back" id="back">
+  <span class="at"></span>
+  <article class="slip" id="slip" aria-live="polite"><p class="state"></p><blockquote></blockquote><div class="acts"><button type="button" class="done" data-tr="Yaptım">Done</button><button type="button" class="later" data-tr="1 saat ertele">Snooze 1 hour</button></div></article>
+  <p class="after" id="after"></p>
+</section>
+</main>
+<footer class="end">
+  <span class="at" style="top:0"></span>
+  <article class="slip again" id="again" hidden><p class="state"></p><blockquote></blockquote><div class="acts"><button type="button" class="done" data-tr="Yaptım">Done</button></div></article>
+  <h2 data-tr="Hepsi bu kadar.">That is all it does.</h2>
+  <ul>
+    <li data-tr="<a href='#install'>Kur</a> ve ilk notunu yaz."><a href="#install">Install it</a> and write your first note.</li>
+    <li data-tr="<a href='https://github.com/Ekrem-Guler/Jotwhen/issues'>Bir şey bozulduysa yaz</a>. Hangi adımda takıldığını söylemen yeter."><a href="https://github.com/Ekrem-Guler/Jotwhen/issues">Tell me what broke</a>. The step where you got stuck is enough.</li>
+    <li data-tr="<a href='https://github.com/Ekrem-Guler'>GitHub’da takip et</a>. Sonraki uygulamalarım da orada olacak."><a href="https://github.com/Ekrem-Guler">Follow me on GitHub</a>. My next apps will be there too.</li>
+    <li data-tr="<a href='https://github.com/sponsors/Ekrem-Guler'>Bana bir kahve ısmarla</a>. Şart değil, Jotwhen her hâliyle ücretsiz."><a href="https://github.com/sponsors/Ekrem-Guler">Buy me a coffee</a>. You don't have to, all of Jotwhen is free.</li>
+  </ul>
+  <svg class="hook" viewBox="0 0 152 148" aria-hidden="true"><path d="M114 -4V34A66 66 0 0 1 48 100"/></svg>
+</footer>
+</div>
+<script>/*js*/</script>
+</body>
+</html>
