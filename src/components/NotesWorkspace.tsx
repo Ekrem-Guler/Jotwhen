@@ -59,6 +59,7 @@ import { reminderRequest } from "@/lib/reminder-parser";
 import { askTime } from "@/lib/reminder-question";
 import { NotionExport } from "./NotionExport";
 import { BackupMenu } from "./BackupMenu";
+import { BackupQuestion } from "./DailyBackup";
 import { TrashMenu } from "./TrashMenu";
 import { useWorkspace } from "./useWorkspace";
 import { useNoteIndex } from "./useNoteIndex";
@@ -1215,6 +1216,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
           </label>}
           <OfflineQueue refresh={fetchBootstrap} />
           <StartupQuestion/>
+          <BackupQuestion noteCount={notes.length}/>
           {repeatNotice && <p role="status" className="rounded-xl bg-blue-50 px-4 py-2 text-xs text-blue-800">
             {repeatNotice}
           </p>}

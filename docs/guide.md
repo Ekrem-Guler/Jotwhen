@@ -30,7 +30,9 @@ A project folder that already contains data/local.db or data/encryption.key keep
 
 ## Backups and offline capture
 
-Open **Backup & restore** in the sidebar. Download a private JSON copy of projects, spaces, notes, comments, reviews, legacy sprints and AI usage. Settings, keys, Trash and unsynced captures are excluded. Choose a version 1 or 2 file and confirm **Restore missing records**. Existing IDs are skipped. Imported reminders can fire immediately. Interrupted analyses require manual retry.
+Open **Backup & restore** in the sidebar. Under **Every day**, choose a folder and Jotwhen puts a copy of your notes there once a day, when something changed. It keeps the last 14. A folder that Dropbox, OneDrive, Google Drive or iCloud also keeps online protects you from a broken disk. On a new computer, install Jotwhen and restore the newest file from that folder. The copies are not encrypted, so anyone who can open the folder can read them.
+
+To make a copy by hand, download a private JSON copy of projects, spaces, notes, comments, reviews, legacy sprints and AI usage. Settings, keys, Trash and unsynced captures are excluded. Choose a version 1 or 2 file and confirm **Restore missing records**. Existing IDs are skipped. Imported reminders can fire immediately. Interrupted analyses require manual retry.
 
 While the server is unreachable, the web composer stores text and voice locally in IndexedDB. After one connected visit on localhost or HTTPS with service workers enabled, reopening the app offline offers text capture to General in Raw Only mode. Reopen the same browser and origin while connected and signed in to sync. Avoid clearing site data before sync. Alt+N queues text in ~/.local/share/jotwhen/outbox for the desktop notifier. If the server refuses a queued note, the notifier shows a warning, keeps the text there as a .rejected file and continues with the next one. These queues are local and unencrypted. The extension needs a connection. Reminders are relative to capture time and can only fire after sync. Missing projects fall back to General.
 
@@ -102,22 +104,22 @@ These lines install Jotwhen from its GitHub release. The shorter `npx jotwhen@la
 
 ```sh
 # Claude Code on Linux and macOS
-claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen mcp
 # Claude Code on Windows
-claude mcp add --scope user jotwhen -- cmd /c npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- cmd /c npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen mcp
 # Codex
-codex mcp add jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen mcp
+codex mcp add jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen mcp
 ```
 
 Claude Desktop, Cursor and most other clients read a JSON file:
 
 ```json
-{ "mcpServers": { "jotwhen": { "command": "npx", "args": ["-y", "--prefer-offline", "--package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz", "jotwhen", "mcp"] } } }
+{ "mcpServers": { "jotwhen": { "command": "npx", "args": ["-y", "--prefer-offline", "--package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz", "jotwhen", "mcp"] } } }
 ```
 
 On Windows use `"command": "cmd"` and put `"/c", "npx"` first in args. Assistants that run only on a website cannot connect, because Jotwhen is not on the internet.
 
-`npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen status` shows the address and the notes folder. This version uses port 5689, or the next free one if another program is there. Set JOTWHEN_PORT to choose. If Jotwhen already runs from source on port 3000, assistants use that one. Settings that belong to other projects, such as DATABASE_URL or OPENAI_API_KEY, are ignored, so add AI keys in **Settings → Context & AI**.
+`npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen status` shows the address and the notes folder. This version uses port 5689, or the next free one if another program is there. Set JOTWHEN_PORT to choose. If Jotwhen already runs from source on port 3000, assistants use that one. Settings that belong to other projects, such as DATABASE_URL or OPENAI_API_KEY, are ignored, so add AI keys in **Settings → Context & AI**.
 
 ## Subscription mode and local MCP
 

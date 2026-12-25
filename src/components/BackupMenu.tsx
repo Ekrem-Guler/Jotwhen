@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Download, X } from "lucide-react";
+import { DailyBackup } from "./DailyBackup";
 
 export function BackupMenu({refresh}:{refresh:()=>Promise<void>}) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -44,6 +45,7 @@ export function BackupMenu({refresh}:{refresh:()=>Promise<void>}) {
       <h2 className="text-base font-semibold">Backup &amp; restore</h2>
       <a href="/api/export" download className="inline-flex items-center gap-2 text-blue-700"><Download size={16}/> Download JSON backup</a>
       <p className="text-xs text-zinc-500">Includes projects, spaces, notes, reviews and AI usage. Excludes settings, keys, Trash and unsynced notes.</p>
+      <DailyBackup/>
       <h3 className="border-t border-zinc-200 pt-4 font-medium">Restore from a file</h3>
       <p className="text-xs text-zinc-600">Only missing records will be added. Existing records stay unchanged. Imported reminders can trigger notifications.</p>
       <input type="file" aria-label="Choose backup" accept=".json" disabled={busy} className="w-full text-xs file:mr-2 file:rounded-lg file:bg-zinc-100 file:p-2"

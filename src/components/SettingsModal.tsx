@@ -404,8 +404,14 @@ export function SettingsModal({
                 value={hfModel}
                 onChange={(e) => setHfModel(e.target.value)}
                 placeholder="meta-llama/Llama-3.1-8B-Instruct"
+                aria-label="Hugging Face model"
                 className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 font-mono text-[11px] text-zinc-700 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-none"
               />
+              <p className="flex flex-wrap items-center gap-x-3 text-[11px] text-zinc-600">
+                Any chat model on Hugging Face works. Fill in:
+                {[["DeepSeek", "deepseek-ai/DeepSeek-V3.2"], ["Llama", "meta-llama/Llama-3.1-8B-Instruct"]].map(([name, model]) =>
+                  <button key={name} type="button" aria-pressed={hfModel === model} className="py-1 text-blue-700 underline aria-pressed:font-semibold aria-pressed:no-underline" onClick={() => setHfModel(model)}>{name}</button>)}
+              </p>
             </div>
 
             {/* Gemini Key */}

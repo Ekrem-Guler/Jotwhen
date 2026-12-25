@@ -16,7 +16,7 @@ The demo is a simplified version with sample data. Notes stay in your browser ta
 - **Understands dates.** “Check launch stats every weekday at 9am” or “yarın akşam 8'de annemi ara” becomes a reminder, and you see the time before you save.
 - **Works offline.** Notes typed while the server is unreachable wait on the device and sync later.
 - **Uses AI only where you want it.** It can title, summarize and sort a note, or answer questions about notes you select. **Raw Only** notes skip all of that.
-- **Lets you choose the AI.** Use your own Gemini, OpenAI, Groq or Hugging Face key, or a Claude Code or Codex subscription.
+- **Lets you choose the AI.** Use your own Gemini, OpenAI, Groq or Hugging Face key (DeepSeek works through Hugging Face), or a Claude Code or Codex subscription.
 - **Connects to your tools.** Assistants can read and add notes through a local MCP server, and you can send notes to Notion.
 
 <img src="docs/images/mobile.png" width="280" alt="The inbox on a phone">
@@ -28,7 +28,7 @@ You need [Node.js 22 or newer](https://nodejs.org).
 **With Claude Code**, paste this line and start a new session:
 
 ```sh
-claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen mcp
 ```
 
 Then say “remind me to call mom tomorrow at 8pm”. Jotwhen starts by itself, and your notes are at http://localhost:5689. [Codex, Claude Desktop, Cursor and Windows](docs/guide.md#connect-an-assistant) need a slightly different line.
@@ -36,7 +36,7 @@ Then say “remind me to call mom tomorrow at 8pm”. Jotwhen starts by itself, 
 **Without an assistant:**
 
 ```sh
-npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen
+npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen
 ```
 
 Jotwhen keeps running in the background so reminders reach you. The page asks once whether Jotwhen should also start with your computer. If you say no, run the line again or open your assistant after a restart. To stop it, add `stop` to the end of the same line. Jotwhen never updates by itself: a new version gets a new line here. The server listens only on this computer.
@@ -112,6 +112,10 @@ python3 tests/test_notifier.py
 ```
 
 Tests use temporary databases and simulated model responses, so they never touch your notes or call a provider.
+
+## Support
+
+Jotwhen is free. If it helps you, you can [buy me a coffee](https://github.com/sponsors/Ekrem-Guler).
 
 ## License
 
