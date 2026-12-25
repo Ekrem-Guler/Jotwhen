@@ -1,5 +1,6 @@
 "use client";
 
+import { DesktopSettings } from "./DesktopSettings";
 import { NotionSettings } from "./NotionSettings";
 import { UsageHistory } from "./UsageHistory";
 import { useState } from "react";
@@ -144,6 +145,7 @@ export function SettingsModal({
             <p className="text-xs">From the project folder, run <code>npm run setup -- --mcp</code> to register installed assistants. Restart them after setup.</p>
             <NotionSettings/>
           </div> : <>
+          <DesktopSettings/>
           {/* 1. Personal Context */}
           <section className="space-y-2">
             <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-600">

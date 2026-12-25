@@ -28,7 +28,7 @@ You need [Node.js 22 or newer](https://nodejs.org).
 **With Claude Code**, paste this line and start a new session:
 
 ```sh
-claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen mcp
 ```
 
 Then say “remind me to call mom tomorrow at 8pm”. Jotwhen starts by itself, and your notes are at http://localhost:5689. [Codex, Claude Desktop, Cursor and Windows](docs/guide.md#connect-an-assistant) need a slightly different line.
@@ -36,14 +36,14 @@ Then say “remind me to call mom tomorrow at 8pm”. Jotwhen starts by itself, 
 **Without an assistant:**
 
 ```sh
-npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz jotwhen
+npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen
 ```
 
-Jotwhen keeps running in the background so reminders reach you. After you restart the computer, run the line again or open your assistant. To stop it, add `stop` to the end of the same line. Jotwhen never updates by itself: a new version gets a new line here. The server listens only on this computer.
+Jotwhen keeps running in the background so reminders reach you. The page asks once whether Jotwhen should also start with your computer. If you say no, run the line again or open your assistant after a restart. To stop it, add `stop` to the end of the same line. Jotwhen never updates by itself: a new version gets a new line here. The server listens only on this computer.
 
 ### From source
 
-Use this for the Alt+N window on Linux, to start Jotwhen when you sign in, or to change the code.
+Use this for the Alt+N window on Linux, or to change the code.
 
 ```sh
 git clone https://github.com/Ekrem-Guler/jotwhen.git
@@ -76,7 +76,7 @@ If you started Jotwhen with npx, set the server address to http://localhost:5689
 | Web app, offline capture, reminder list | Yes | Yes | With your own online server |
 | Browser extension | Yes | Yes | No |
 | Reminder notifications | Yes, with Complete and snooze buttons | Yes | No |
-| Alt+N window from any app | Yes, installed from source with GTK 3 and systemd | No | No |
+| Alt+N window from any app | Yes, installed from source with GTK 3 and systemd | Windows only | No |
 
 ## Your data
 

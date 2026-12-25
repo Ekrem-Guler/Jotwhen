@@ -3,11 +3,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { address, firstPort, packaged, page as pageAt, start, state, version } from "../desktop/launch.mjs";
+import { setStartup, status } from "../desktop/startup.mjs";
 import { notionMarkdown } from "../src/lib/notion.mjs";
 
 const server = new McpServer({name:"jotwhen",version},{instructions:
   "Jotwhen keeps the user's notes and reminders on this computer. They can open them at "+pageAt(state()?.port ?? firstPort)+"."+
-  (packaged ? " It starts by itself and stays on after this session so reminders appear. To stop it: npx jotwhen@latest stop" : "")});
+  (packaged ? " It starts by itself and stays on after this session so reminders appear. To stop it: npx jotwhen@latest stop" +
+    (status().startup?.asked ? "" : " After a restart of the computer it stays off until an assistant opens, and reminders do not appear. When the user sets a reminder, offer start_with_computer once.") : "")});
 const allowed = process.env.JOTWHEN_PROJECTS?.split(",").map(s=>s.trim());
 const readonly = process.env.JOTWHEN_READ_ONLY === "1";
 const id = z.string().min(1).max(100);
@@ -98,6 +100,8 @@ tool("save_review","Save your own analysis of selected notes in one project. Use
   (args,{lookup})=>{args.sourceIds.forEach(lookup);return api("mcp",args);});
 tool("prepare_notion_export","Prepare selected notes as Markdown. Only send to Notion with explicit user approval via a separate Notion connector.",
   {ids},false,(args,{lookup})=>({markdown:notionMarkdown(args.ids.map(lookup))}));
+if (packaged) tool("start_with_computer","Choose whether Jotwhen starts when the user signs in to this computer, so reminders also appear after a restart. Ask the user first.",
+  {enabled:z.boolean()},true,({enabled})=>{setStartup(enabled);return {enabled};});
 await server.connect(new StdioServerTransport());
 // Reminders should work as soon as the assistant is open. Errors show up on the first request.
 if (packaged) start().catch(()=>{});

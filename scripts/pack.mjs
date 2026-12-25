@@ -34,7 +34,7 @@ for (const name of ["server.js", "node_modules", built]) cpSync(join(built, "sta
 appendFileSync(join(app, "server.js"), '\nprocess.on("disconnect", () => process.exit());\n');
 cpSync(join(built, "static"), join(app, built, "static"), { recursive: true });
 cpSync("public", join(app, "public"), { recursive: true });
-for (const name of ["jotwhen-notifier.py", "jotwhen-wave.py", "jotwhen_outbox.py"]) cpSync(join("desktop", name), join(app, "desktop", name));
+for (const name of ["jotwhen-notifier.py", "jotwhen-wave.py", "jotwhen_outbox.py", "jotwhen-capture.ps1"]) cpSync(join("desktop", name), join(app, "desktop", name));
 writeFileSync(join(app, "package.json"), JSON.stringify({ name: "jotwhen-app", private: true }) + "\n");
 
 // The driver comes from npm. Sharp only resizes images, which the app never does.

@@ -6,8 +6,9 @@ import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
-import { address, answers, chosenPort, firstPort, packaged, page, root, state, stateFile, version } from "./launch.mjs";
+import { address, answers, chosenPort, cleanEnv, firstPort, folder, packaged, page, root, state, stateFile, version } from "./launch.mjs";
 import { checkReminders, notify } from "./reminders.mjs";
+import { refreshStartup } from "./startup.mjs";
 
 if (process.argv.includes("--test")) {
   await notify("Jotwhen", "Reminders will appear here.", page(firstPort));
@@ -16,12 +17,13 @@ if (process.argv.includes("--test")) {
 }
 
 const id = randomUUID();
-let port = firstPort, server, notifier, closing = false;
+let port = firstPort, server, notifier, capture, closing = false;
 
 function close(code = 0) {
   closing = true;
   server?.kill();
   notifier?.kill();
+  capture?.kill();
   if (packaged && state()?.id === id) rmSync(stateFile, { force: true });
   process.exit(code);
 }
@@ -60,12 +62,15 @@ if (packaged) {
   setInterval(() => { const now = state(); if (!now || now.id && now.id !== id) close(); }, 1000);
 }
 
+try { refreshStartup(); } catch (error) { console.error("Start at sign-in:", error.message); }
+
+const bin = join(root, "bin/jotwhen.mjs");
 function serve() {
   server = packaged
     ? spawn(process.execPath, [join(root, "app/server.js")],
-      { cwd: join(root, "app"), stdio: ["ignore", "inherit", "inherit", "ipc"], windowsHide: true, env: { ...process.env, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(port) } })
+      { cwd: join(root, "app"), stdio: ["ignore", "inherit", "inherit", "ipc"], windowsHide: true, env: { ...cleanEnv(), JOTWHEN_DATA: folder, JOTWHEN_BIN: bin, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(port) } })
     : spawn(process.execPath, [join(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(port)],
-      { cwd: root, stdio: "inherit", windowsHide: true });
+      { cwd: root, stdio: "inherit", windowsHide: true, env: { ...process.env, JOTWHEN_BIN: bin } });
   server.on("exit", () => { if (!closing) setTimeout(serve, 5000); });
 }
 serve();
@@ -90,6 +95,17 @@ async function remind() {
       .catch(error => console.error("Reminder check failed:", error.name));
   }
 }
+
+// The Alt+N window on Windows. It ends with this process.
+function openCapture(tries = 5) {
+  capture = spawn("powershell.exe", ["-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-WindowStyle", "Hidden", "-File", join(root, packaged ? "app/desktop" : "desktop", "jotwhen-capture.ps1")], {
+    stdio: ["ignore", "inherit", "inherit"], windowsHide: true,
+    env: { ...cleanEnv(), JOTWHEN_URL: address(port), JOTWHEN_PAGE: page(port), JOTWHEN_PARENT: String(process.pid), JOTWHEN_DATA: folder, JOTWHEN_PASSWORD: password() ?? "",
+      JOTWHEN_ICON: join(root, packaged ? "app/public" : "public", "icon-192.png"), JOTWHEN_ZONE: Intl.DateTimeFormat().resolvedOptions().timeZone },
+  }).on("error", error => console.error("Alt+N window:", error.message))
+    .on("exit", () => { if (!closing && tries) setTimeout(openCapture, 10000, tries - 1); });
+}
+if (process.platform === "win32") openCapture();
 
 // On Linux the Python notifier adds Complete and snooze buttons. It needs
 // PyGObject, which most desktops have. Without it, plain notifications.

@@ -90,28 +90,34 @@ Run `npm run setup -- --desktop` once. After you download an update and run `npm
 
 On Windows and macOS, run `node desktop/background.mjs --test` to see a test notification. macOS lists them under Script Editor in System Settings → Notifications, and Windows shows them as Windows PowerShell. If nothing appears, allow notifications there. Clicking a notification opens Jotwhen on Windows. On macOS, keep the project outside Desktop, Documents and Downloads, because the system can block background access to those folders. Errors are written to ~/Library/Logs/Jotwhen.log.
 
+## Start with the computer and Alt+N on Windows
+
+After you install Jotwhen with npx, the page asks once whether it should start when you sign in. You can change this later in **Settings → This computer**, with `jotwhen autostart on` or `jotwhen autostart off`, or by asking your assistant.
+
+On Windows, press Alt+N in any program to open a small window, type a note and press Enter. It shows the reminder time before you save. Esc closes the window and keeps your text. If Alt+N is taken, choose Ctrl+Alt+N, Ctrl+Shift+Space or no shortcut in the same settings.
+
 ## Connect an assistant
 
 These lines install Jotwhen from its GitHub release. The shorter `npx jotwhen@latest` that Jotwhen mentions in its own messages works only once it is on npm. The assistant starts it when needed. It stays on after the assistant closes, so reminders appear.
 
 ```sh
 # Claude Code on Linux and macOS
-claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen mcp
 # Claude Code on Windows
-claude mcp add --scope user jotwhen -- cmd /c npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- cmd /c npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen mcp
 # Codex
-codex mcp add jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz jotwhen mcp
+codex mcp add jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen mcp
 ```
 
 Claude Desktop, Cursor and most other clients read a JSON file:
 
 ```json
-{ "mcpServers": { "jotwhen": { "command": "npx", "args": ["-y", "--prefer-offline", "--package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz", "jotwhen", "mcp"] } } }
+{ "mcpServers": { "jotwhen": { "command": "npx", "args": ["-y", "--prefer-offline", "--package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz", "jotwhen", "mcp"] } } }
 ```
 
 On Windows use `"command": "cmd"` and put `"/c", "npx"` first in args. Assistants that run only on a website cannot connect, because Jotwhen is not on the internet.
 
-`npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz jotwhen status` shows the address and the notes folder. This version uses port 5689, or the next free one if another program is there. Set JOTWHEN_PORT to choose. If Jotwhen already runs from source on port 3000, assistants use that one. Settings that belong to other projects, such as DATABASE_URL or OPENAI_API_KEY, are ignored, so add AI keys in **Settings → Context & AI**.
+`npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.1.0/jotwhen-1.1.0.tgz jotwhen status` shows the address and the notes folder. This version uses port 5689, or the next free one if another program is there. Set JOTWHEN_PORT to choose. If Jotwhen already runs from source on port 3000, assistants use that one. Settings that belong to other projects, such as DATABASE_URL or OPENAI_API_KEY, are ignored, so add AI keys in **Settings → Context & AI**.
 
 ## Subscription mode and local MCP
 

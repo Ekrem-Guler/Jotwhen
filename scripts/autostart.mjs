@@ -6,9 +6,11 @@ export const runKey = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 const xml = value => value.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`);
 
+// Homebrew deletes the versioned folder on upgrade. Its opt link stays valid.
+export const plainPath = node => node.replace(/\/Cellar\/([^/]+)\/[^/]+\//, "/opt/$1/");
+
 export function launchAgent(node, root, home) {
-  // Homebrew deletes the versioned folder on upgrade. Its opt link stays valid.
-  const stable = node.replace(/\/Cellar\/([^/]+)\/[^/]+\//, "/opt/$1/");
+  const stable = plainPath(node);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>

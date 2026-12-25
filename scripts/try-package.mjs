@@ -1,12 +1,13 @@
 // Installs dist/*.tgz like a stranger would and uses it through MCP, with its
 // own notes folder and port: npm run pack && npm run try-package
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 
 const began = Date.now(), seconds = () => ((Date.now() - began) / 1000).toFixed(1) + " s";
 const archive = readdirSync("dist").filter(name => name.endsWith(".tgz")).map(name => resolve("dist", name)).at(-1);
@@ -16,7 +17,7 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "jotwhen try ş "))), notes
 const port = await new Promise(done => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
 // A database address left over from another project must be ignored. The home
 // folder keeps notes this computer has waiting offline out of the trial.
-const env = { ...process.env, JOTWHEN_DATA: notes, JOTWHEN_PORT: String(port), JOTWHEN_WAVE: "0", HOME: home, DATABASE_URL: "postgres://other-project" };
+const env = { ...process.env, JOTWHEN_DATA: notes, JOTWHEN_PORT: String(port), JOTWHEN_WAVE: "0", HOME: home, XDG_CONFIG_HOME: join(home, ".config"), DATABASE_URL: "postgres://other-project" };
 
 writeFileSync(join(home, "package.json"), "{}");
 const install = spawnSync(process.execPath, [process.env.npm_execpath, "install", archive, "--no-audit", "--no-fund"], { cwd: home, encoding: "utf8" });
@@ -63,13 +64,51 @@ try {
   assert.ok(existsSync(join(notes, "local.db")));
   const html = await (await fetch("http://127.0.0.1:" + port)).text();
   for (const [, path] of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css)[^"]*)"/g)) assert.equal((await fetch("http://127.0.0.1:" + port + path.replaceAll("&amp;", "&"))).status, 200, path);
+
+  // Start with the computer: ask the page, look at what the system got, run it.
+  const desktop = async body => (await fetch("http://127.0.0.1:" + port + "/api/desktop", body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  assert.deepEqual((await desktop()).startup, { on: false, asked: false });
+  if (process.platform === "win32") {
+    // Not spawnSync: connections that close meanwhile must be noticed.
+    const keys = await promisify(execFile)("powershell.exe", ["-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-File", resolve("tests/try-capture.ps1"), ...(process.env.PICTURES ? ["-Pictures", process.env.PICTURES] : [])],
+      { timeout: 120000, env: { ...env, JOTWHEN_URL: "http://127.0.0.1:" + port } });
+    console.log(keys.stdout.trim(), seconds());
+    assert.doesNotMatch(readFileSync(join(notes, "jotwhen.log"), "utf8"), /Alt\+N window/);
+  }
+  // On Windows this is the real registry, so only on a computer made for tests.
+  if (process.platform !== "win32" || process.env.CI) {
+    const result = await desktop({ startup: true });
+    assert.deepEqual(result.startup, { on: true, asked: true }, JSON.stringify(result));
+    const key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const entry = process.platform === "win32" ? spawnSync("reg.exe", ["query", key, "/v", "Jotwhen"], { encoding: "utf8" }).stdout.split("REG_SZ")[1].trim()
+      : process.platform === "darwin" ? join(home, "Library/LaunchAgents/local.jotwhen.plist") : join(home, ".config/autostart/jotwhen.desktop");
+    assert.match(run("stop").stdout, /stopped/);
+    const quiet = { cwd: home, stdio: "ignore", timeout: 30000, env: { ...env, JOTWHEN_DATA: "", JOTWHEN_PORT: "" } };
+    const login = process.platform === "win32" ? spawnSync(entry, { ...quiet, shell: true })
+      : process.platform === "darwin" ? (spawnSync("launchctl", ["bootstrap", "gui/" + process.getuid(), entry]), { status: 0 })
+      : spawnSync("gio", ["launch", entry], quiet);
+    assert.equal(login.status, 0);
+    console.log("sign-in command finished", seconds());
+    for (let i = 0; i < 80 && !/Running/.test(run("status").stdout); i++) await new Promise(done => setTimeout(done, 250));
+    assert.match(run("status").stdout, new RegExp("Running at http://localhost:" + port));
+    // The notes are the same and the process that started it is gone.
+    const check = assistant(); await check.open();
+    assert.ok((await check.call("search_notes", { query: "" })).total >= 2);
+    await check.call("start_with_computer", { enabled: false });
+    check.close();
+    if (process.platform === "darwin") spawnSync("launchctl", ["bootout", "gui/" + process.getuid() + "/local.jotwhen"]);
+    assert.deepEqual((await desktop()).startup, { on: false, asked: true });
+    if (process.platform !== "win32") assert.ok(!existsSync(entry));
+    console.log("starts at sign-in", seconds());
+  }
+
   assert.match(run("stop").stdout, /stopped/);
   assert.ok(!existsSync(join(notes, "running.json")));
   await assert.rejects(fetch("http://127.0.0.1:" + port));
 
   const again = assistant();
   await again.open();
-  assert.equal((await again.call("search_notes", { query: "" })).total, 2);
+  assert.equal((await again.call("search_notes", { query: "" })).total, process.platform === "win32" ? 5 : 2);
   again.close();
   console.log("notes survive a stop and a new start", seconds());
 } catch (error) {

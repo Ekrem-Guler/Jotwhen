@@ -50,6 +50,7 @@ import { ConfirmDialog, type DeleteDialogState } from "./ConfirmDialog";
 import { Review, Related } from "./Review";
 import { TaskPicker } from "./TaskPicker";
 import { OfflineQueue } from "./OfflineQueue";
+import { StartupQuestion } from "./DesktopSettings";
 import { ReminderQuestion } from "./ReminderQuestion";
 import { Stem } from "./Stem";
 import { whenLine } from "@/lib/when";
@@ -1213,6 +1214,7 @@ export function NotesWorkspace({ initialAuthenticated }: NotesWorkspaceProps) {
             <button aria-label="Close search" onClick={()=>{setSearching(false);setSearchQuery("")}}><X size={18}/></button>
           </label>}
           <OfflineQueue refresh={fetchBootstrap} />
+          <StartupQuestion/>
           {repeatNotice && <p role="status" className="rounded-xl bg-blue-50 px-4 py-2 text-xs text-blue-800">
             {repeatNotice}
           </p>}
