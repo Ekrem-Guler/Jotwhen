@@ -28,7 +28,7 @@ You need [Node.js 22 or newer](https://nodejs.org).
 **With Claude Code**, paste this line and start a new session:
 
 ```sh
-claude mcp add --scope user jotwhen -- npx -y --prefer-offline jotwhen@latest mcp
+claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz jotwhen mcp
 ```
 
 Then say “remind me to call mom tomorrow at 8pm”. Jotwhen starts by itself, and your notes are at http://localhost:5689. [Codex, Claude Desktop, Cursor and Windows](docs/guide.md#connect-an-assistant) need a slightly different line.
@@ -36,10 +36,10 @@ Then say “remind me to call mom tomorrow at 8pm”. Jotwhen starts by itself, 
 **Without an assistant:**
 
 ```sh
-npx jotwhen@latest
+npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.0.0/jotwhen-1.0.0.tgz jotwhen
 ```
 
-Jotwhen keeps running in the background so reminders reach you. After you restart the computer, run the line again or open your assistant. `npx jotwhen@latest stop` stops it. `npx jotwhen@latest` also updates it: Jotwhen never updates by itself. The server listens only on this computer.
+Jotwhen keeps running in the background so reminders reach you. After you restart the computer, run the line again or open your assistant. To stop it, add `stop` to the end of the same line. Jotwhen never updates by itself: a new version gets a new line here. The server listens only on this computer.
 
 ### From source
 

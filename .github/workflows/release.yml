@@ -1,0 +1,28 @@
+name: Release
+
+# Pushing a tag such as v1.0.0 builds the package, tries it and publishes it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run pack
+      - run: npm run try-package
+      - run: gh release create "$GITHUB_REF_NAME" "dist/jotwhen-${GITHUB_REF_NAME#v}.tgz" --verify-tag --title "Jotwhen ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
