@@ -45,7 +45,7 @@ export async function find() {
 
 // Settings of the project someone happens to be working on. Its database or AI
 // key must not end up in their notes app.
-const foreign = ["DATABASE_URL", "DATABASE_AUTH_TOKEN", "APP_PASSWORD", "ENCRYPTION_SECRET", "GROQ_API_KEY", "GROQ_MODEL",
+export const foreign = ["DATABASE_URL", "DATABASE_AUTH_TOKEN", "APP_PASSWORD", "ENCRYPTION_SECRET", "GROQ_API_KEY", "GROQ_MODEL",
   "GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_MODEL", "OPENAI_API_KEY", "OPENAI_MODEL", "HF_TOKEN", "HUGGINGFACE_API_KEY", "HF_MODEL", "NODE_OPTIONS"];
 /** @param {Record<string, string | undefined>} [env] */
 export const cleanEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => !foreign.includes(name.toUpperCase())));

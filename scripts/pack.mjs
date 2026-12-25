@@ -3,10 +3,11 @@
 // by npm, because it is different on every system.
 import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { foreign } from "../desktop/launch.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.chdir(root);
@@ -18,7 +19,12 @@ const files = dir => readdirSync(dir, { recursive: true }).map(name => join(dir,
 // Kept apart from .next, which a running Jotwhen may be using.
 rmSync(built, { recursive: true, force: true });
 rmSync(out, { recursive: true, force: true });
-const next = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], { stdio: "inherit", env: { ...process.env, JOTWHEN_PACK: "1" } });
+// The build opens the database. Give it an empty one: the notes, address and
+// keys of whoever makes the package stay out. Empty values also beat .env files.
+const empty = mkdtempSync(join(tmpdir(), "jotwhen-pack-"));
+const next = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], { stdio: "inherit",
+  env: { ...process.env, ...Object.fromEntries(foreign.map(name => [name, ""])), JOTWHEN_DATA: empty, JOTWHEN_PACK: "1" } });
+rmSync(empty, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 if (next.status !== 0) throw new Error("The build failed.");
 
 mkdirSync(app, { recursive: true });
