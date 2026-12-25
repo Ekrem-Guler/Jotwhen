@@ -20,6 +20,14 @@ Select ideas to move them into Tasks or merge them locally. A merge creates an e
 
 For questions and digests, select a subscription or use your own provider key in **Settings → Context & AI**. **Ask** and **Summarize** send the selected titles and up to 600 characters per note (excluding Raw Only notes unless explicitly included) to that provider. These on-demand requests may incur provider charges and are excluded from per-note cost estimates. Numbered references open the source notes.
 
+## Where notes are kept
+
+| Linux | macOS | Windows |
+| --- | --- | --- |
+| ~/.local/share/jotwhen | ~/Library/Application Support/Jotwhen | %LOCALAPPDATA%\Jotwhen |
+
+A project folder that already contains data/local.db or data/encryption.key keeps using it. To move those notes out, stop Jotwhen, move everything in data to the folder above and start it again. Set JOTWHEN_DATA to choose another folder, or DATABASE_URL for a remote database.
+
 ## Backups and offline capture
 
 Open **Backup & restore** in the sidebar. Download a private JSON copy of projects, spaces, notes, comments, reviews, legacy sprints and AI usage. Settings, keys, Trash and unsynced captures are excluded. Choose a version 1 or 2 file and confirm **Restore missing records**. Existing IDs are skipped. Imported reminders can fire immediately. Interrupted analyses require manual retry.
@@ -82,11 +90,34 @@ Run `npm run setup -- --desktop` once. After you download an update and run `npm
 
 On Windows and macOS, run `node desktop/background.mjs --test` to see a test notification. macOS lists them under Script Editor in System Settings → Notifications, and Windows shows them as Windows PowerShell. If nothing appears, allow notifications there. Clicking a notification opens Jotwhen on Windows. On macOS, keep the project outside Desktop, Documents and Downloads, because the system can block background access to those folders. Errors are written to ~/Library/Logs/Jotwhen.log.
 
+## Connect an assistant
+
+These lines install Jotwhen from npm. The assistant starts it when needed. It stays on after the assistant closes, so reminders appear.
+
+```sh
+# Claude Code on Linux and macOS
+claude mcp add --scope user jotwhen -- npx -y --prefer-offline jotwhen@latest mcp
+# Claude Code on Windows
+claude mcp add --scope user jotwhen -- cmd /c npx -y --prefer-offline jotwhen@latest mcp
+# Codex
+codex mcp add jotwhen -- npx -y --prefer-offline jotwhen@latest mcp
+```
+
+Claude Desktop, Cursor and most other clients read a JSON file:
+
+```json
+{ "mcpServers": { "jotwhen": { "command": "npx", "args": ["-y", "--prefer-offline", "jotwhen@latest", "mcp"] } } }
+```
+
+On Windows use `"command": "cmd"` and put `"/c", "npx"` first in args. Assistants that run only on a website cannot connect, because Jotwhen is not on the internet.
+
+`npx jotwhen@latest status` shows the address and the notes folder. The npm version uses port 5689, or the next free one if another program is there. Set JOTWHEN_PORT to choose. If Jotwhen already runs from source on port 3000, assistants use that one. Settings that belong to other projects, such as DATABASE_URL or OPENAI_API_KEY, are ignored, so add AI keys in **Settings → Context & AI**.
+
 ## Subscription mode and local MCP
 
 In **Context & AI → AI engine**, select **Claude Code** or **Codex**, then Save. The CLI must be installed for the account running Jotwhen and signed in with Claude or ChatGPT. Install detection checks ~/.local/bin, /usr/local/bin, /usr/bin and /bin, /opt/homebrew/bin on macOS, and the npm global folder on Windows. The initial API setting is preserved until you switch. The selected CLI processes summaries, reanalysis and Review using your subscription allowance. Text and context are sent to the provider. No automatic API fallback or voice transcription in subscription mode. Set JOTWHEN_CLI=off on shared deployments. Use a private, trusted local server.
 
-Register the stdio server from the repository root with your preferred clients. Restart existing sessions to refresh the tool list.
+When you run Jotwhen from source, register the stdio server from the repository root with your preferred clients. Restart existing sessions to refresh the tool list.
 
 ```sh
 codex mcp add jotwhen -- "$(command -v node)" "$PWD/mcp/server.mjs"
@@ -94,7 +125,7 @@ claude mcp add --scope user jotwhen -- "$(command -v node)" "$PWD/mcp/server.mjs
 agy mcp add jotwhen "$(command -v node)" "$PWD/mcp/server.mjs"
 ```
 
-The adapter connects to loopback port 3000. Optional process environment variables are JOTWHEN_PORT, JOTWHEN_PASSWORD (when the app requires a password), JOTWHEN_PROJECTS (comma-separated project IDs) and JOTWHEN_READ_ONLY=1. The latter two restrict the adapter's tools, not access to the web app. By default clients can read all projects and write notes, reminders, task completions and saved reviews. Raw Only notes are excluded from the MCP view. No deletion tool is exposed. MCP capture uses local reminder parsing without another model request.
+From source the adapter connects to loopback port 3000 and does not start Jotwhen. Optional process environment variables are JOTWHEN_PORT, JOTWHEN_PASSWORD (when the app requires a password), JOTWHEN_PROJECTS (comma-separated project IDs) and JOTWHEN_READ_ONLY=1. The latter two restrict the adapter's tools, not access to the web app. By default clients can read all projects and write notes, reminders, task completions and saved reviews. Raw Only notes are excluded from the MCP view. No deletion tool is exposed. MCP capture uses local reminder parsing without another model request.
 
 ## Send to Notion
 
@@ -102,7 +133,7 @@ The adapter connects to loopback port 3000. Optional process environment variabl
 2. Open Settings → Integrations in Jotwhen. Paste the connection token and a page or database link, then choose **Verify and connect**. For databases with multiple sources, use a specific data source ID.
 3. Open a note or select up to 40 notes in Review. Choose **Send to Notion**, check the destination, edit the page title and confirm. The new page contains original text and available summaries and details. Raw Only requires separate approval. Archiving is optional and happens after success.
 
-Sending is one-way. Reopen Send to Notion to see existing links. Previously exported IDs are skipped even after changing destinations. After an uncertain delivery check Notion before unlocking the batch. Unlocking after a successful delivery can create duplicates. Disconnect removes the local credential and keeps pages and receipts. To revoke the credential, use Notion. Local connections use ENCRYPTION_SECRET or a private data/notion.key file. Remote databases require ENCRYPTION_SECRET. Keep this key separate from backups. JSON note backups exclude the connection and delivery history. After restoring on another machine, check for existing pages before resending.
+Sending is one-way. Reopen Send to Notion to see existing links. Previously exported IDs are skipped even after changing destinations. After an uncertain delivery check Notion before unlocking the batch. Unlocking after a successful delivery can create duplicates. Disconnect removes the local credential and keeps pages and receipts. To revoke the credential, use Notion. Local connections use ENCRYPTION_SECRET or a private notion.key file next to the database. Remote databases require ENCRYPTION_SECRET. Keep this key separate from backups. JSON note backups exclude the connection and delivery history. After restoring on another machine, check for existing pages before resending.
 
 **Copy for Notion** and **Download .md** work without a connection. An assistant can also use prepare_notion_export to prepare Markdown for review.
 
