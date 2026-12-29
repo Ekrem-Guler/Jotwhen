@@ -100,26 +100,26 @@ On Windows, press Alt+N in any program to open a small window, type a note and p
 
 ## Connect an assistant
 
-These lines install Jotwhen from its GitHub release. The shorter `npx jotwhen@latest` that Jotwhen mentions in its own messages works only once it is on npm. The assistant starts it when needed. It stays on after the assistant closes, so reminders appear.
+The assistant starts it when needed. It stays on after the assistant closes, so reminders appear.
 
 ```sh
 # Claude Code on Linux and macOS
-claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- npx -y --prefer-offline jotwhen@latest mcp
 # Claude Code on Windows
-claude mcp add --scope user jotwhen -- cmd /c npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- cmd /c npx -y --prefer-offline jotwhen@latest mcp
 # Codex
-codex mcp add jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen mcp
+codex mcp add jotwhen -- npx -y --prefer-offline jotwhen@latest mcp
 ```
 
 Claude Desktop, Cursor and most other clients read a JSON file:
 
 ```json
-{ "mcpServers": { "jotwhen": { "command": "npx", "args": ["-y", "--prefer-offline", "--package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz", "jotwhen", "mcp"] } } }
+{ "mcpServers": { "jotwhen": { "command": "npx", "args": ["-y", "--prefer-offline", "jotwhen@latest", "mcp"] } } }
 ```
 
 On Windows use `"command": "cmd"` and put `"/c", "npx"` first in args. Assistants that run only on a website cannot connect, because Jotwhen is not on the internet.
 
-`npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen status` shows the address and the notes folder. This version uses port 5689, or the next free one if another program is there. Set JOTWHEN_PORT to choose. If Jotwhen already runs from source on port 3000, assistants use that one. Settings that belong to other projects, such as DATABASE_URL or OPENAI_API_KEY, are ignored, so add AI keys in **Settings → Context & AI**.
+`npx jotwhen@latest status` shows the address and the notes folder. This version uses port 5689, or the next free one if another program is there. Set JOTWHEN_PORT to choose. If Jotwhen already runs from source on port 3000, assistants use that one. Settings that belong to other projects, such as DATABASE_URL or OPENAI_API_KEY, are ignored, so add AI keys in **Settings → Context & AI**.
 
 ## Subscription mode and local MCP
 

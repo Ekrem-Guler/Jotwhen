@@ -4,9 +4,9 @@
 
 **Catch every thought.** Type a few words, press Enter, and get back to what you were doing. Your notes stay in a database on your own computer, and reminders in plain English or Turkish work without AI.
 
-[Try the demo](https://zeronote-demo.leapingmelon64.chatgpt.site) · [Quick start](#quick-start) · [Guide](docs/guide.md)
+[Try it in your browser](https://ekrem-guler.github.io/Jotwhen/) · [Quick start](#quick-start) · [Guide](docs/guide.md)
 
-The demo is a simplified version with sample data. Notes stay in your browser tab unless you run the agent, which sends them to Groq.
+The page reads times with the app's own code. What you type there stays in your browser tab.
 
 ![The Jotwhen inbox, with a recurring reminder recognized while typing](docs/images/capture.png)
 
@@ -28,7 +28,7 @@ You need [Node.js 22 or newer](https://nodejs.org).
 **With Claude Code**, paste this line and start a new session:
 
 ```sh
-claude mcp add --scope user jotwhen -- npx -y --prefer-offline --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen mcp
+claude mcp add --scope user jotwhen -- npx -y --prefer-offline jotwhen@latest mcp
 ```
 
 Then say “remind me to call mom tomorrow at 8pm”. Jotwhen starts by itself, and your notes are at http://localhost:5689. [Codex, Claude Desktop, Cursor and Windows](docs/guide.md#connect-an-assistant) need a slightly different line.
@@ -36,10 +36,10 @@ Then say “remind me to call mom tomorrow at 8pm”. Jotwhen starts by itself, 
 **Without an assistant:**
 
 ```sh
-npx --package=https://github.com/Ekrem-Guler/Jotwhen/releases/download/v1.2.0/jotwhen-1.2.0.tgz jotwhen
+npx jotwhen@latest
 ```
 
-Jotwhen keeps running in the background so reminders reach you. The page asks once whether Jotwhen should also start with your computer. If you say no, run the line again or open your assistant after a restart. To stop it, add `stop` to the end of the same line. Jotwhen never updates by itself: a new version gets a new line here. The server listens only on this computer.
+Jotwhen keeps running in the background so reminders reach you. The page asks once whether Jotwhen should also start with your computer. If you say no, run the line again or open your assistant after a restart. `npx jotwhen@latest stop` stops it. `npx jotwhen@latest` also updates it: Jotwhen never updates by itself. The server listens only on this computer.
 
 ### From source
 

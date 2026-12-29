@@ -2,7 +2,6 @@ import { parseReminder, switchPeriod } from "@/lib/reminder-parser";
 import { nextOccurrence, type RepeatRule } from "@/lib/recurrence";
 import { timeWords } from "@/lib/when";
 
-declare const VERSION: string;
 const HOUR = 3600000;
 const $ = <T extends Element = HTMLElement>(q: string, root: ParentNode = document) => root.querySelector(q) as T;
 const all = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
@@ -174,7 +173,6 @@ function drawWays() {
 }
 
 /* ---------- installing ---------- */
-const file = `https://github.com/Ekrem-Guler/Jotwhen/releases/download/v${VERSION}/jotwhen-${VERSION}.tgz`;
 const names = { claude: "Claude Code", codex: "Codex", agy: "Antigravity (agy)", desktop: "Claude Desktop", cursor: "Cursor", other: "", none: "" };
 type Tool = keyof typeof names;
 const phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -215,7 +213,7 @@ function drawInstall() {
   drawSteps();
 }
 function drawSteps() {
-  const win = system === "windows", args = ["-y", "--prefer-offline", `--package=${file}`, "jotwhen", "mcp"];
+  const win = system === "windows", args = ["-y", "--prefer-offline", "jotwhen@latest", "mcp"];
   const run = (win ? "cmd /c " : "") + "npx " + args.join(" ");
   const terminal = win ? t("Open Command Prompt and paste this", "Komut İstemi’ni aç ve bunu yapıştır") : t("Open a terminal and paste this", "Terminali aç ve bunu yapıştır");
   const json = JSON.stringify({ mcpServers: { jotwhen: win ? { command: "cmd", args: ["/c", "npx", ...args] } : { command: "npx", args } } }, null, 2);
@@ -223,7 +221,7 @@ function drawSteps() {
   const list = [step(t("Have Node.js 22 or newer", "Node.js 22 veya üstü olsun"), t("It is what Jotwhen runs on. If you are not sure you have it, <a href='https://nodejs.org'>install it from nodejs.org</a>.", "Jotwhen onunla çalışır. Kurulu mu bilmiyorsan <a href='https://nodejs.org'>nodejs.org’dan kur</a>."))];
   const say = t("“Remind me to call mom tomorrow at 8pm.” The first start takes a little longer, because it downloads Jotwhen.", "“Yarın akşam 8’de annemi aramamı hatırlat.” İlk açılış Jotwhen’i indirdiği için biraz uzun sürer.");
   if (tool === "none") list.push(
-    step(terminal, "", `npx --package=${file} jotwhen`),
+    step(terminal, "", "npx jotwhen@latest"),
     step(t("Write a note in the page that opens", "Açılan sayfaya bir not yaz"), t("The page asks once if Jotwhen should start with your computer. Say yes if you want reminders after a restart.", "Sayfa bir kez, Jotwhen bilgisayarla birlikte başlasın mı diye sorar. Yeniden başlattıktan sonra da hatırlatma istiyorsan evet de.")));
   else if (tool === "claude" || tool === "codex" || tool === "agy") list.push(
     step(terminal, "", (tool === "claude" ? "claude mcp add --scope user jotwhen -- " : `${tool} mcp add jotwhen -- `) + run),
@@ -238,7 +236,7 @@ function drawSteps() {
   $("#steps").replaceChildren(...list);
   $("#where").innerHTML = t(`In one file on your computer, in <code>${folders[system]}</code>. Deleting the program does not delete them.`, `Bilgisayarında tek bir dosyada, <code>${folders[system]}</code> klasöründe. Programı silmek notları silmez.`);
   const remove = tool === "claude" ? "claude mcp remove jotwhen" : tool === "codex" || tool === "agy" ? `${tool} mcp remove jotwhen` : "";
-  $("#leave").innerHTML = t(`Stop it with <code>npx --package=${file} jotwhen stop</code>.`, `<code>npx --package=${file} jotwhen stop</code> ile durdur.`)
+  $("#leave").innerHTML = t(`Stop it with <code>npx jotwhen@latest stop</code>.`, `<code>npx jotwhen@latest stop</code> ile durdur.`)
     + (remove ? t(` Disconnect it with <code>${remove}</code>.`, ` <code>${remove}</code> ile bağlantısını kaldır.`) : tool === "none" ? "" : t(" Remove the <code>jotwhen</code> part from the settings file.", " Ayar dosyasından <code>jotwhen</code> bölümünü sil."))
     + t(" If you turned on starting with the computer, turn it off in Jotwhen’s settings first. To delete your notes too, delete the folder above.", " Bilgisayarla başlamayı açtıysan önce Jotwhen’in ayarlarından kapat. Notları da silmek istersen yukarıdaki klasörü sil.");
   measure();
