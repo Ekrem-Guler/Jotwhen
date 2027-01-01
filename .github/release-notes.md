@@ -16,6 +16,10 @@ Notes are at http://localhost:5689. To stop Jotwhen, add `stop` to the end of th
 
 New in this version:
 
+- The time you see while typing is no longer hidden under the hook of the j when the note is last in the list.
+
+New in 1.2.0:
+
 - A daily backup. Choose a folder once, and Jotwhen puts a copy of your notes there every day something changed. If Dropbox, OneDrive, Google Drive or iCloud also keeps that folder online, your notes survive a broken or new computer. The copies are not encrypted.
 - DeepSeek is one click away in the Hugging Face settings.
 
